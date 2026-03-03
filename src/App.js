@@ -73,8 +73,10 @@ function App() {
 
   const isHost = useMemo(() => roomData?.hostId === clientId, [roomData, clientId]);
 
-  const users = roomData?.users || {};
-  const participants = useMemo(() => Object.values(users), [users]);
+ const participants = useMemo(() => {
+  const usersObj = roomData?.users;
+  return usersObj ? Object.values(usersObj) : [];
+}, [roomData?.users]);
 
   const playersArray = useMemo(() => {
     if (!roomData?.players) return [];
