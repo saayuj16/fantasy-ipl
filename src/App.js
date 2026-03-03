@@ -4,22 +4,24 @@ import "./fantasy-ipl.css";
 import { players as allPlayers } from "./players";
 import { db } from "./firebase";
 
-import {
-  ref,
-  onValue,
-  get,
-  set,
-  update,
-  runTransaction
-} from "firebase/database";
+import { ref, onValue, get, set, update, runTransaction } from "firebase/database";
 
 const ROLE_LIMITS = { BAT: 5, BOWL: 5, ALLROUND: 3, WK: 2 };
 const MAX_SQUAD = 15;
 
-// up to 12 teams supported; host chooses how many
 const TEAM_SLOTS = [
-  "Team 1","Team 2","Team 3","Team 4","Team 5","Team 6",
-  "Team 7","Team 8","Team 9","Team 10","Team 11","Team 12"
+  "Team 1",
+  "Team 2",
+  "Team 3",
+  "Team 4",
+  "Team 5",
+  "Team 6",
+  "Team 7",
+  "Team 8",
+  "Team 9",
+  "Team 10",
+  "Team 11",
+  "Team 12"
 ];
 
 const ROLE_OPTIONS = ["ALL", "BAT", "BOWL", "ALLROUND", "WK"];
@@ -38,64 +40,69 @@ function clamp(n, a, b) {
   return Math.max(a, Math.min(b, n));
 }
 
-function App() {
+function currentPickTeamName(teamCount, round, pickInRound) {
+  const idx = round % 2 === 1 ? pickInRound - 1 : teamCount - pickInRound;
+  return TEAM_SLOTS.slice(0, teamCount)[idx] || TEAM_SLOTS[0];
+}
+
+function nextPickState(teamCount, round, pickInRound) {
+  let nextRound = round;
+  let nextPick = pickInRound + 1;
+  if (nextPick > teamCount) {
+    nextRound = round + 1;
+    nextPick = 1;
+  }
+  const nextTeam = currentPickTeamName(teamCount, nextRound, nextPick);
+  return { round: nextRound, pickInRound: nextPick, onTheClockTeam: nextTeam };
+}
+
+export default function App() {
   const clientId = useMemo(() => makeClientId(), []);
+
+  // join UI
   const [roomCode, setRoomCode] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [teamSlot, setTeamSlot] = useState(TEAM_SLOTS[0]);
   const [joined, setJoined] = useState(false);
   const [status, setStatus] = useState("");
 
+  // room data
   const [roomData, setRoomData] = useState(null);
 
-  // UI
+  // filters
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
 
-  // local host control inputs
+  // host inputs
   const [hostTeamCountInput, setHostTeamCountInput] = useState(6);
   const [hostTimerInput, setHostTimerInput] = useState(60);
 
-  // timer rendering tick
+  // timer tick
   const [nowTick, setNowTick] = useState(Date.now());
 
   const roomPath = useMemo(() => {
     const code = roomCode.trim();
-    if (!code) return null;
-    return `rooms/${code}`;
+    return code ? `rooms/${code}` : null;
   }, [roomCode]);
 
   const roomRef = useMemo(() => (roomPath ? ref(db, roomPath) : null), [roomPath]);
 
+  // subscribe to room
   useEffect(() => {
     if (!joined || !roomRef) return;
     const unsub = onValue(roomRef, (snap) => setRoomData(snap.val() || null));
     return () => unsub();
   }, [joined, roomRef]);
 
-  // Update local "now" each second for countdown display
+  // tick for countdown UI
   useEffect(() => {
     if (!joined) return;
     const t = setInterval(() => setNowTick(Date.now()), 1000);
     return () => clearInterval(t);
   }, [joined]);
 
-  // derived room settings
-  const settings = roomData?.settings || {};
-  const teamCount = settings.teamCount ?? 6;
-  const timerSeconds = settings.timerSeconds ?? 60;
-  const started = !!settings.started;
-  const paused = !!settings.paused;
-  const allowAutoPick = settings.allowAutoPick ?? true;
-
-  const activeSlots = useMemo(() => TEAM_SLOTS.slice(0, teamCount), [teamCount]);
-  const isHost = useMemo(() => roomData?.hostId === clientId, [roomData, clientId]);
-
-  const slots = roomData?.slots || {}; // slotName -> { claimedBy, name, ready, joinedAt }
-  const mySlotInfo = slots?.[teamSlot];
-  const iAmInSlot = mySlotInfo?.claimedBy === clientId;
-
-  const allPlayersObj = useMemo(() => {
+  // local player template object for initial room
+  const initialPlayersObj = useMemo(() => {
     const obj = {};
     for (const p of allPlayers) {
       obj[String(p.id)] = {
@@ -109,8 +116,42 @@ function App() {
     return obj;
   }, []);
 
+  // ---- derived room settings/state ----
+  const teamCount = roomData?.settings?.teamCount ?? 6;
+  const timerSeconds = roomData?.settings?.timerSeconds ?? 60;
+  const started = !!roomData?.settings?.started;
+  const paused = !!roomData?.settings?.paused;
+  const allowAutoPick = roomData?.settings?.allowAutoPick ?? true;
+
+  const activeSlots = useMemo(() => TEAM_SLOTS.slice(0, teamCount), [teamCount]);
+
+  const isHost = roomData?.hostId === clientId;
+
+  // slots + participants (clean deps)
+  const participants = useMemo(() => {
+    const s = roomData?.slots;
+    if (!s) return [];
+    const list = Object.entries(s).map(([slotName, v]) => ({ slotName, ...v }));
+    return list.filter((p) => activeSlots.includes(p.slotName));
+  }, [roomData?.slots, activeSlots]);
+
+  const claimedCount = participants.length;
+  const readyCount = participants.filter((p) => p.ready).length;
+
+  const slotInfo = useMemo(() => {
+    const s = roomData?.slots;
+    return s ? s[teamSlot] : undefined;
+  }, [roomData?.slots, teamSlot]);
+
+  const iAmInSlot = slotInfo?.claimedBy === clientId;
+
+  // players (clean deps)
+  const playersArray = useMemo(() => {
+    const p = roomData?.players;
+    return p ? Object.values(p) : [];
+  }, [roomData?.players]);
+
   const playersObj = roomData?.players || {};
-  const playersArray = useMemo(() => Object.values(playersObj), [playersObj]);
 
   const playerById = useMemo(() => {
     const m = new Map();
@@ -118,38 +159,43 @@ function App() {
     return m;
   }, [playersArray]);
 
+  // teams
   const teams = roomData?.teams || activeSlots.map((name) => ({ name, squadIds: [] }));
 
-  const state = roomData?.state || {};
-  const overallPick = state.overallPick ?? 1;
-  const round = state.round ?? 1;
-  const pickInRound = state.pickInRound ?? 1;
-  const onTheClockTeam = state.onTheClockTeam ?? activeSlots[0];
-  const clockEndsAt = state.clockEndsAt ?? 0;
+  // picks (clean deps)
+  const picks = roomData?.picks || [];
 
-  // compute my index (for checks)
-  const myTeamIndex = useMemo(() => teams.findIndex((t) => t.name === teamSlot), [teams, teamSlot]);
+  const pickLookup = useMemo(() => {
+    const m = new Map();
+    for (const p of picks) m.set(`${p.round}_${p.team}`, p);
+    return m;
+  }, [picks]);
 
-  // Ready counts
-  const participants = useMemo(() => {
-    const vals = Object.entries(slots).map(([slotName, v]) => ({ slotName, ...v }));
-    // only active slots matter
-    return vals.filter((p) => activeSlots.includes(p.slotName));
-  }, [slots, activeSlots]);
+  // state
+  const overallPick = roomData?.state?.overallPick ?? 1;
+  const round = roomData?.state?.round ?? 1;
+  const pickInRound = roomData?.state?.pickInRound ?? 1;
+  const onTheClockTeam = roomData?.state?.onTheClockTeam ?? activeSlots[0];
+  const clockEndsAt = roomData?.state?.clockEndsAt ?? 0;
 
-  const readyCount = participants.filter((p) => p.ready).length;
-  const claimedCount = participants.length;
+  const expectedTeam = useMemo(
+    () => currentPickTeamName(teamCount, round, pickInRound),
+    [teamCount, round, pickInRound]
+  );
 
-  const everyoneReady = claimedCount === teamCount && readyCount === teamCount;
+  // keep onTheClockTeam consistent (host-only correction)
+  useEffect(() => {
+    if (!joined || !roomPath || !started) return;
+    if (!isHost) return;
+    if (onTheClockTeam === expectedTeam) return;
+    update(ref(db, `${roomPath}/state`), { onTheClockTeam: expectedTeam }).catch(() => {});
+  }, [joined, roomPath, started, isHost, onTheClockTeam, expectedTeam]);
 
-  // countdown seconds remaining
   const secondsLeft = useMemo(() => {
     if (!started || paused || !clockEndsAt) return null;
-    const diff = Math.ceil((clockEndsAt - nowTick) / 1000);
-    return diff;
+    return Math.ceil((clockEndsAt - nowTick) / 1000);
   }, [started, paused, clockEndsAt, nowTick]);
 
-  // filtered available players
   const filteredPlayers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return playersArray
@@ -170,56 +216,10 @@ function App() {
     return { counts, total: squadIds.length };
   }
 
-  function nextPickState(teamCountLocal, roundLocal, pickInRoundLocal) {
-    // true snake:
-    // pickInRound goes 1..teamCount; after that round++, pickInRound resets to 1
-    let nextRound = roundLocal;
-    let nextPick = pickInRoundLocal + 1;
-    if (nextPick > teamCountLocal) {
-      nextRound = roundLocal + 1;
-      nextPick = 1;
-    }
-
-    // determine onTheClockTeam for given (round,pickInRound)
-    const idx =
-      nextRound % 2 === 1
-        ? nextPick - 1
-        : teamCountLocal - nextPick; // reversed
-    const nextTeam = TEAM_SLOTS.slice(0, teamCountLocal)[idx] || TEAM_SLOTS[0];
-
-    return {
-      round: nextRound,
-      pickInRound: nextPick,
-      onTheClockTeam: nextTeam
-    };
-  }
-
-  function currentPickTeamName(teamCountLocal, roundLocal, pickInRoundLocal) {
-    const idx =
-      roundLocal % 2 === 1 ? pickInRoundLocal - 1 : teamCountLocal - pickInRoundLocal;
-    return TEAM_SLOTS.slice(0, teamCountLocal)[idx] || TEAM_SLOTS[0];
-  }
-
-  const currentExpectedTeam = useMemo(() => {
-    return currentPickTeamName(teamCount, round, pickInRound);
-  }, [teamCount, round, pickInRound]);
-
-  // Keep onTheClockTeam consistent (in case older room)
-  useEffect(() => {
-    if (!joined || !roomPath || !roomData) return;
-    if (!started) return;
-    if (currentExpectedTeam === onTheClockTeam) return;
-    // host can fix silently once
-    if (!isHost) return;
-    update(ref(db, `${roomPath}/state`), { onTheClockTeam: currentExpectedTeam }).catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [joined, roomPath, started, currentExpectedTeam, onTheClockTeam, isHost]);
-
-  // Build initial room
-  const buildInitialRoom = () => {
+  // ----- room creation -----
+  function buildInitialRoom() {
     const initialTeamCount = 6;
     const initialTimer = 60;
-
     return {
       createdAt: Date.now(),
       hostId: clientId,
@@ -231,9 +231,9 @@ function App() {
         allowAutoPick: true
       },
       slots: {},
-      players: allPlayersObj,
+      players: initialPlayersObj,
       teams: TEAM_SLOTS.slice(0, initialTeamCount).map((name) => ({ name, squadIds: [] })),
-      picks: [], // { overall, round, pickInRound, team, playerId, ts }
+      picks: [],
       state: {
         overallPick: 1,
         round: 1,
@@ -242,35 +242,32 @@ function App() {
         clockEndsAt: 0
       }
     };
-  };
+  }
 
-  // Join room + claim slot (transaction for locking)
+  // ----- actions -----
   const joinRoom = async () => {
     const code = roomCode.trim();
     const dn = displayName.trim();
     if (!code) return setStatus("Enter a room code.");
     if (!dn) return setStatus("Enter your name.");
-    setStatus("Joining...");
 
+    setStatus("Joining...");
     try {
       const snap = await get(ref(db, `rooms/${code}`));
       if (!snap.exists()) {
         await set(ref(db, `rooms/${code}`), buildInitialRoom());
       }
 
-      // claim slot safely
+      // claim slot via transaction
       await runTransaction(ref(db, `rooms/${code}`), (room) => {
         if (!room) return room;
-
-        const teamCountLocal = room.settings?.teamCount ?? 6;
-        const active = TEAM_SLOTS.slice(0, teamCountLocal);
-
-        if (!active.includes(teamSlot)) return room; // invalid slot with current teamCount
+        const tc = room.settings?.teamCount ?? 6;
+        const active = TEAM_SLOTS.slice(0, tc);
+        if (!active.includes(teamSlot)) return room;
 
         room.slots = room.slots || {};
         const cur = room.slots[teamSlot];
 
-        // If slot unclaimed OR claimed by me, set it
         if (!cur || cur.claimedBy === clientId) {
           room.slots[teamSlot] = {
             claimedBy: clientId,
@@ -278,11 +275,10 @@ function App() {
             ready: false,
             joinedAt: Date.now()
           };
-        } else {
-          // slot already taken by someone else
           return room;
         }
 
+        // slot taken
         return room;
       });
 
@@ -290,11 +286,10 @@ function App() {
       setStatus(`Joined "${code}" as ${dn} (${teamSlot}).`);
     } catch (e) {
       console.error(e);
-      setStatus("Join failed (slot may be taken). Try a different slot.");
+      setStatus("Join failed (slot may be taken). Try another slot.");
     }
   };
 
-  // Toggle ready
   const toggleReady = async () => {
     const code = roomCode.trim();
     if (!code) return;
@@ -314,15 +309,12 @@ function App() {
     }
   };
 
-  // Host: set team count (only before start)
   const hostSetTeamCount = async (n) => {
     const code = roomCode.trim();
     if (!code || !isHost) return;
-
-    const next = clamp(Number(n), 2, 12);
-
     if (started) return setStatus("Can’t change team count after start.");
 
+    const next = clamp(Number(n), 2, 12);
     try {
       await update(ref(db, `rooms/${code}`), {
         "settings/teamCount": next,
@@ -343,7 +335,6 @@ function App() {
     }
   };
 
-  // Host: set timer seconds
   const hostSetTimer = async (n) => {
     const code = roomCode.trim();
     if (!code || !isHost) return;
@@ -357,14 +348,12 @@ function App() {
     }
   };
 
-  // Host: start draft (requires slots claimed; optionally require ready)
   const hostStartDraft = async () => {
     const code = roomCode.trim();
     if (!code || !isHost) return;
 
-    // require all slots claimed (and ready recommended)
     if (claimedCount < teamCount) {
-      return setStatus(`Need ${teamCount} people claimed before starting.`);
+      return setStatus(`Need ${teamCount} claimed slots before starting.`);
     }
 
     try {
@@ -376,7 +365,7 @@ function App() {
         "state/round": 1,
         "state/pickInRound": 1,
         "state/onTheClockTeam": TEAM_SLOTS[0],
-        "state/clockEndsAt": now + (timerSeconds * 1000)
+        "state/clockEndsAt": now + timerSeconds * 1000
       });
       setStatus("Draft started!");
     } catch (e) {
@@ -385,20 +374,16 @@ function App() {
     }
   };
 
-  // Host: pause/resume
   const hostTogglePause = async () => {
     const code = roomCode.trim();
     if (!code || !isHost) return;
 
     try {
       await runTransaction(ref(db, `rooms/${code}`), (room) => {
-        if (!room) return room;
-        if (!room.settings?.started) return room;
-
+        if (!room?.settings?.started) return room;
         const curPaused = !!room.settings.paused;
         room.settings.paused = !curPaused;
 
-        // if resuming, reset clockEndsAt from now
         if (curPaused === true) {
           const secs = room.settings.timerSeconds ?? 60;
           room.state = room.state || {};
@@ -412,7 +397,6 @@ function App() {
     }
   };
 
-  // Host: reset room (clears draft, keeps settings/teamCount)
   const hostResetRoom = async () => {
     const code = roomCode.trim();
     if (!code || !isHost) return;
@@ -421,15 +405,17 @@ function App() {
     try {
       await runTransaction(ref(db, `rooms/${code}`), (room) => {
         if (!room) return room;
+
         const tc = room.settings?.teamCount ?? 6;
 
-        // reset players drafted flags
+        // reset players
         const p = room.players || {};
         Object.keys(p).forEach((id) => {
           p[id] = { ...p[id], drafted: false, owner: "" };
         });
-
         room.players = p;
+
+        // reset teams/picks/state
         room.teams = TEAM_SLOTS.slice(0, tc).map((name) => ({ name, squadIds: [] }));
         room.picks = [];
         room.settings.started = false;
@@ -442,7 +428,7 @@ function App() {
           clockEndsAt: 0
         };
 
-        // reset ready state (keep claims)
+        // keep claims but reset ready
         room.slots = room.slots || {};
         Object.keys(room.slots).forEach((s) => {
           room.slots[s] = { ...room.slots[s], ready: false };
@@ -457,48 +443,42 @@ function App() {
     }
   };
 
-  // Host: undo last pick
   const hostUndoPick = async () => {
     const code = roomCode.trim();
     if (!code || !isHost) return;
 
     try {
       await runTransaction(ref(db, `rooms/${code}`), (room) => {
-        if (!room) return room;
-        if (!room.settings?.started) return room;
+        if (!room?.settings?.started) return room;
 
-        const picks = room.picks || [];
-        if (picks.length === 0) return room;
+        const pk = room.picks || [];
+        if (pk.length === 0) return room;
 
-        const last = picks[picks.length - 1];
+        const last = pk[pk.length - 1];
         const pid = String(last.playerId);
 
-        // mark undrafted
+        // undraft player
         if (room.players?.[pid]) {
           room.players[pid] = { ...room.players[pid], drafted: false, owner: "" };
         }
 
-        // remove from team roster
+        // remove from team squadIds
         const tIdx = (room.teams || []).findIndex((t) => t.name === last.team);
         if (tIdx >= 0) {
           const squad = room.teams[tIdx].squadIds || [];
           room.teams[tIdx].squadIds = squad.filter((x) => String(x) !== String(last.playerId));
         }
 
-        // remove last pick
-        picks.pop();
-        room.picks = picks;
+        pk.pop();
+        room.picks = pk;
 
-        // move state back to that pick
-        const tc = room.settings.teamCount ?? 6;
+        // rewind state
+        const secs = room.settings.timerSeconds ?? 60;
         room.state = room.state || {};
         room.state.overallPick = Math.max(1, (room.state.overallPick ?? 1) - 1);
         room.state.round = last.round;
         room.state.pickInRound = last.pickInRound;
         room.state.onTheClockTeam = last.team;
-
-        // reset timer
-        const secs = room.settings.timerSeconds ?? 60;
         room.state.clockEndsAt = Date.now() + secs * 1000;
 
         return room;
@@ -511,114 +491,59 @@ function App() {
     }
   };
 
-  // Pick validation helper (role + squad limits)
-  function canDraft(team, player) {
-    if (!team || !player) return { ok: false, reason: "Missing team/player" };
-    const squadIds = team.squadIds || [];
-    if (squadIds.length >= MAX_SQUAD) return { ok: false, reason: "Squad full" };
-
-    const counts = { BAT: 0, BOWL: 0, ALLROUND: 0, WK: 0 };
-    for (const id of squadIds) {
-      const pl = playersObj[String(id)];
-      if (!pl) continue;
-      if (counts[pl.role] !== undefined) counts[pl.role] += 1;
-    }
-    if ((counts[player.role] ?? 0) >= (ROLE_LIMITS[player.role] ?? 0)) {
-      return { ok: false, reason: `Max ${ROLE_LIMITS[player.role]} ${player.role}` };
-    }
-    return { ok: true };
-  }
-
-  // Auto-pick strategy: role balance then alphabetical
-  function chooseAutoPick(team, available) {
-    if (!team) return available[0];
-    const squadIds = team.squadIds || [];
-
-    const counts = { BAT: 0, BOWL: 0, ALLROUND: 0, WK: 0 };
-    for (const id of squadIds) {
-      const pl = playersObj[String(id)];
-      if (!pl) continue;
-      if (counts[pl.role] !== undefined) counts[pl.role] += 1;
-    }
-
-    // priority: fill missing WK first, then role deficits
-    const needOrder = ["WK", "ALLROUND", "BAT", "BOWL"].slice();
-    // sort by "how far from limit" descending
-    needOrder.sort((a, b) => {
-      const da = (ROLE_LIMITS[a] ?? 0) - (counts[a] ?? 0);
-      const db = (ROLE_LIMITS[b] ?? 0) - (counts[b] ?? 0);
-      return db - da;
-    });
-
-    for (const role of needOrder) {
-      const candidate = available.find((p) => p.role === role);
-      if (candidate) return candidate;
-    }
-    return available[0];
-  }
-
-  // Draft action (transaction)
   const draftPlayer = async (playerId) => {
     const code = roomCode.trim();
     if (!code) return;
     if (!started || paused) return setStatus("Draft not running.");
     if (!iAmInSlot) return setStatus("You must claim this slot to draft.");
-
-    // must be your team on clock
-    if (teamSlot !== onTheClockTeam) return setStatus(`Waiting for ${onTheClockTeam}.`);
+    if (teamSlot !== expectedTeam) return setStatus(`Waiting for ${expectedTeam}.`);
 
     setStatus("Drafting...");
     try {
       await runTransaction(ref(db, `rooms/${code}`), (room) => {
-        if (!room) return room;
-        if (!room.settings?.started || room.settings?.paused) return room;
+        if (!room?.settings?.started || room.settings?.paused) return room;
 
         const tc = room.settings.teamCount ?? 6;
         const r = room.state?.round ?? 1;
         const pir = room.state?.pickInRound ?? 1;
-        const expectedTeam = currentPickTeamName(tc, r, pir);
-        const onClock = room.state?.onTheClockTeam ?? expectedTeam;
+        const expected = currentPickTeamName(tc, r, pir);
 
-        if (onClock !== teamSlot) return room;
+        if (expected !== teamSlot) return room;
 
         const pid = String(playerId);
-        const player = room.players?.[pid];
-        if (!player || player.drafted) return room;
+        const pl = room.players?.[pid];
+        if (!pl || pl.drafted) return room;
 
-        // team lookup
         const tIdx = (room.teams || []).findIndex((t) => t.name === teamSlot);
         if (tIdx < 0) return room;
-        const team = room.teams[tIdx];
 
-        // enforce limits
+        const team = room.teams[tIdx];
         const squadIds = team.squadIds || [];
         if (squadIds.length >= MAX_SQUAD) return room;
 
+        // role counts
         const roleCounts = { BAT: 0, BOWL: 0, ALLROUND: 0, WK: 0 };
         for (const id of squadIds) {
-          const pl = room.players?.[String(id)];
-          if (!pl) continue;
-          if (roleCounts[pl.role] !== undefined) roleCounts[pl.role] += 1;
+          const p2 = room.players?.[String(id)];
+          if (!p2) continue;
+          if (roleCounts[p2.role] !== undefined) roleCounts[p2.role] += 1;
         }
-        const role = player.role;
-        if ((roleCounts[role] ?? 0) >= (ROLE_LIMITS[role] ?? 0)) return room;
+        if ((roleCounts[pl.role] ?? 0) >= (ROLE_LIMITS[pl.role] ?? 0)) return room;
 
-        // apply pick
-        room.players[pid] = { ...player, drafted: true, owner: teamSlot };
-        room.teams[tIdx] = { ...team, squadIds: [...squadIds, player.id] };
+        // draft
+        room.players[pid] = { ...pl, drafted: true, owner: teamSlot };
+        room.teams[tIdx] = { ...team, squadIds: [...squadIds, pl.id] };
 
-        // append to picks
         room.picks = room.picks || [];
         room.picks.push({
           overall: room.state?.overallPick ?? 1,
           round: r,
           pickInRound: pir,
           team: teamSlot,
-          playerId: player.id,
+          playerId: pl.id,
           ts: Date.now()
         });
 
-        // advance state
         const next = nextPickState(tc, r, pir);
         room.state = room.state || {};
         room.state.overallPick = (room.state.overallPick ?? 1) + 1;
@@ -626,7 +551,6 @@ function App() {
         room.state.pickInRound = next.pickInRound;
         room.state.onTheClockTeam = next.onTheClockTeam;
 
-        // reset timer
         const secs = room.settings.timerSeconds ?? 60;
         room.state.clockEndsAt = Date.now() + secs * 1000;
 
@@ -636,19 +560,18 @@ function App() {
       setStatus("Pick submitted.");
     } catch (e) {
       console.error(e);
-      setStatus("Draft failed. Check console.");
+      setStatus("Draft failed.");
     }
   };
 
-  // Auto-pick (host triggers when timer hits 0)
+  // host-triggered autopick when timer hits 0
   const autopickLockRef = useRef(false);
 
   useEffect(() => {
     if (!joined || !roomPath || !roomData) return;
     if (!isHost) return;
     if (!started || paused || !allowAutoPick) return;
-    if (secondsLeft === null) return;
-    if (secondsLeft > 0) return;
+    if (secondsLeft === null || secondsLeft > 0) return;
 
     if (autopickLockRef.current) return;
     autopickLockRef.current = true;
@@ -656,15 +579,13 @@ function App() {
     const doAuto = async () => {
       try {
         await runTransaction(ref(db, roomPath), (room) => {
-          if (!room) return room;
-          if (!room.settings?.started || room.settings?.paused) return room;
+          if (!room?.settings?.started || room.settings?.paused) return room;
 
           const tc = room.settings.teamCount ?? 6;
           const r = room.state?.round ?? 1;
           const pir = room.state?.pickInRound ?? 1;
           const teamName = currentPickTeamName(tc, r, pir);
 
-          // choose an available player
           const available = Object.values(room.players || {})
             .filter((p) => !p.drafted)
             .sort((a, b) => a.name.localeCompare(b.name));
@@ -675,38 +596,36 @@ function App() {
           if (tIdx < 0) return room;
 
           const team = room.teams[tIdx];
+          const squadIds = team.squadIds || [];
 
-          // pick best valid based on role limits
+          // counts
+          const roleCounts = { BAT: 0, BOWL: 0, ALLROUND: 0, WK: 0 };
+          for (const id of squadIds) {
+            const p2 = room.players?.[String(id)];
+            if (!p2) continue;
+            if (roleCounts[p2.role] !== undefined) roleCounts[p2.role] += 1;
+          }
+
+          // choose first valid
           let chosen = null;
-          for (let i = 0; i < available.length; i++) {
-            const cand = available[i];
-
-            // validate limits
-            const squadIds = team.squadIds || [];
-            if (squadIds.length >= MAX_SQUAD) continue;
-
-            const roleCounts = { BAT: 0, BOWL: 0, ALLROUND: 0, WK: 0 };
-            for (const id of squadIds) {
-              const pl = room.players?.[String(id)];
-              if (!pl) continue;
-              if (roleCounts[pl.role] !== undefined) roleCounts[pl.role] += 1;
-            }
+          for (const cand of available) {
+            if (squadIds.length >= MAX_SQUAD) break;
             if ((roleCounts[cand.role] ?? 0) >= (ROLE_LIMITS[cand.role] ?? 0)) continue;
-
-            // role-balance prefer (simple)
             chosen = cand;
             break;
           }
+
+          const secs = room.settings.timerSeconds ?? 60;
+
           if (!chosen) {
-            // if no valid due to role limits, just do nothing (rare)
-            const secs = room.settings.timerSeconds ?? 60;
+            // just reset timer if somehow no valid
             room.state.clockEndsAt = Date.now() + secs * 1000;
             return room;
           }
 
           const pid = String(chosen.id);
           room.players[pid] = { ...chosen, drafted: true, owner: teamName };
-          room.teams[tIdx] = { ...team, squadIds: [...(team.squadIds || []), chosen.id] };
+          room.teams[tIdx] = { ...team, squadIds: [...squadIds, chosen.id] };
 
           room.picks = room.picks || [];
           room.picks.push({
@@ -724,8 +643,6 @@ function App() {
           room.state.round = next.round;
           room.state.pickInRound = next.pickInRound;
           room.state.onTheClockTeam = next.onTheClockTeam;
-
-          const secs = room.settings.timerSeconds ?? 60;
           room.state.clockEndsAt = Date.now() + secs * 1000;
 
           return room;
@@ -742,19 +659,7 @@ function App() {
     doAuto();
   }, [joined, roomPath, roomData, isHost, started, paused, allowAutoPick, secondsLeft]);
 
-  // Draft board helpers
-  const picks = roomData?.picks || [];
-  const pickLookup = useMemo(() => {
-    const m = new Map();
-    for (const p of picks) {
-      m.set(`${p.round}_${p.team}`, p);
-    }
-    return m;
-  }, [picks]);
-
-  const roundsTotal = MAX_SQUAD; // 15 rounds
-
-  // ---------------- JOIN SCREEN ----------------
+  // ---- JOIN SCREEN ----
   if (!joined) {
     return (
       <div className="App">
@@ -775,9 +680,7 @@ function App() {
               placeholder="e.g. room123"
             />
 
-            <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>
-              Your Name
-            </label>
+            <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>Your Name</label>
             <input
               className="search-box"
               value={displayName}
@@ -788,11 +691,7 @@ function App() {
             <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>
               Choose Team Slot
             </label>
-            <select
-              className="search-box"
-              value={teamSlot}
-              onChange={(e) => setTeamSlot(e.target.value)}
-            >
+            <select className="search-box" value={teamSlot} onChange={(e) => setTeamSlot(e.target.value)}>
               {TEAM_SLOTS.map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -811,7 +710,7 @@ function App() {
     );
   }
 
-  // ---------------- DRAFT ROOM ----------------
+  // ---- DRAFT ROOM ----
   return (
     <div className="App">
       <header>
@@ -828,7 +727,7 @@ function App() {
             {started ? (paused ? "PAUSED" : "LIVE") : "NOT STARTED"}
           </b>
           {" • "}
-          On the clock: <b>{currentExpectedTeam}</b>
+          On the clock: <b>{expectedTeam}</b>
           {" • "}
           Round <b>{round}</b> Pick <b>{pickInRound}</b> (Overall <b>{overallPick}</b>)
           {" • "}
@@ -849,7 +748,7 @@ function App() {
         <div style={{ marginTop: 8 }}>
           <b>Slots:</b>{" "}
           {activeSlots.map((s) => {
-            const info = slots[s];
+            const info = (roomData?.slots && roomData.slots[s]) || null;
             const label = info ? `${info.name}${info.ready ? " ✅" : ""}` : "Open";
             return (
               <span key={s} style={{ marginRight: 10 }}>
@@ -861,11 +760,10 @@ function App() {
 
         <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button onClick={toggleReady} disabled={!iAmInSlot}>
-            {mySlotInfo?.ready ? "Unready" : "Ready Up"}
+            {slotInfo?.ready ? "Unready" : "Ready Up"}
           </button>
           <span style={{ opacity: 0.85 }}>
             Ready: <b>{readyCount}</b> / <b>{teamCount}</b>
-            {everyoneReady ? " ✅" : ""}
           </span>
         </div>
 
@@ -922,21 +820,18 @@ function App() {
                 Undo Last Pick
               </button>
 
-              <button onClick={hostResetRoom}>
-                Reset Room
-              </button>
+              <button onClick={hostResetRoom}>Reset Room</button>
             </div>
 
             <div style={{ marginTop: 8, opacity: 0.85 }}>
-              Tip: You can start when at least <b>{teamCount}</b> slots are claimed. (Ready system is
-              optional but recommended.)
+              Need <b>{teamCount}</b> slots claimed to start.
             </div>
           </div>
         )}
       </header>
 
       <div className="container">
-        {/* LEFT: Available Players */}
+        {/* Available Players */}
         <div className="player-list">
           <h2>Available Players ({filteredPlayers.length})</h2>
 
@@ -961,12 +856,16 @@ function App() {
           </div>
 
           {filteredPlayers.map((p) => {
-            const isMyTurn = started && !paused && teamSlot === currentExpectedTeam && iAmInSlot;
+            const isMyTurn = started && !paused && iAmInSlot && teamSlot === expectedTeam;
             return (
-              <div key={p.id} className="player-card">
+              <div
+                key={p.id}
+                className="player-card"
+                onClick={() => {}}
+                style={{ cursor: "default" }}
+              >
                 <span>
-                  {p.name}{" "}
-                  <span className={`role-badge ${p.role}`}>{p.role}</span>
+                  {p.name} <span className={`role-badge ${p.role}`}>{p.role}</span>
                 </span>
                 <button
                   disabled={!isMyTurn}
@@ -980,9 +879,8 @@ function App() {
           })}
         </div>
 
-        {/* RIGHT: Teams + Draft Board */}
+        {/* Draft Board + Teams */}
         <div className="teams">
-          {/* Draft Board */}
           <div className="team-card" style={{ marginBottom: 14 }}>
             <h3>Draft Board</h3>
             <div style={{ overflowX: "auto" }}>
@@ -993,17 +891,14 @@ function App() {
                       Round
                     </th>
                     {activeSlots.map((t) => (
-                      <th
-                        key={t}
-                        style={{ textAlign: "left", padding: 8, borderBottom: "1px solid #ddd" }}
-                      >
+                      <th key={t} style={{ textAlign: "left", padding: 8, borderBottom: "1px solid #ddd" }}>
                         {t}
                       </th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {Array.from({ length: roundsTotal }, (_, rIdx) => rIdx + 1).map((rNum) => (
+                  {Array.from({ length: MAX_SQUAD }, (_, rIdx) => rIdx + 1).map((rNum) => (
                     <tr key={rNum}>
                       <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>
                         <b>{rNum}</b>
@@ -1029,21 +924,17 @@ function App() {
             </div>
           </div>
 
-          {/* Team rosters */}
           {teams.map((team) => {
             const { counts, total } = computeTeamCounts(team);
-            const isOnClock = team.name === currentExpectedTeam;
+            const isOnClock = team.name === expectedTeam;
             return (
-              <div
-                key={team.name}
-                className={`team-card ${isOnClock ? "current-turn" : ""}`}
-              >
+              <div key={team.name} className={`team-card ${isOnClock ? "current-turn" : ""}`}>
                 <h3>
                   {team.name} ({total}/{MAX_SQUAD}) {isOnClock ? "⏱" : ""}
                 </h3>
                 <p>
-                  BAT: {counts.BAT}/{ROLE_LIMITS.BAT} | BOWL: {counts.BOWL}/{ROLE_LIMITS.BOWL} |{" "}
-                  ALLROUND: {counts.ALLROUND}/{ROLE_LIMITS.ALLROUND} | WK: {counts.WK}/{ROLE_LIMITS.WK}
+                  BAT: {counts.BAT}/{ROLE_LIMITS.BAT} | BOWL: {counts.BOWL}/{ROLE_LIMITS.BOWL} | ALLROUND:{" "}
+                  {counts.ALLROUND}/{ROLE_LIMITS.ALLROUND} | WK: {counts.WK}/{ROLE_LIMITS.WK}
                 </p>
 
                 {(team.squadIds || []).map((id) => {
@@ -1064,5 +955,3 @@ function App() {
     </div>
   );
 }
-
-export default App;
