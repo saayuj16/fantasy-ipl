@@ -8,7 +8,6 @@ import { ref, onValue, get, set, update, runTransaction } from "firebase/databas
 
 const ROLE_LIMITS = { BAT: 5, BOWL: 5, ALLROUND: 3, WK: 2 };
 const MAX_SQUAD = 15;
-const EMPTY_PICKS = [];
 
 const TEAM_SLOTS = [
   "Team 1",
@@ -26,6 +25,10 @@ const TEAM_SLOTS = [
 ];
 
 const ROLE_OPTIONS = ["ALL", "BAT", "BOWL", "ALLROUND", "WK"];
+
+// IMPORTANT: stable empty arrays/objects so hooks deps don't change every render
+const EMPTY_PICKS = [];
+const EMPTY_TEAM_NAMES = Object.freeze({});
 
 function makeClientId() {
   const key = "fantasy_ipl_client_id";
@@ -57,6 +60,14 @@ function nextPickState(teamCount, round, pickInRound) {
   return { round: nextRound, pickInRound: nextPick, onTheClockTeam: nextTeam };
 }
 
+function buildDefaultTeamNamesMap(teamCount) {
+  const m = {};
+  TEAM_SLOTS.slice(0, teamCount).forEach((slot) => {
+    m[slot] = slot;
+  });
+  return m;
+}
+
 export default function App() {
   const clientId = useMemo(() => makeClientId(), []);
 
@@ -77,6 +88,9 @@ export default function App() {
   // host inputs
   const [hostTeamCountInput, setHostTeamCountInput] = useState(6);
   const [hostTimerInput, setHostTimerInput] = useState(60);
+
+  // host team name editor (map of slotId -> custom label)
+  const [hostTeamNamesInput, setHostTeamNamesInput] = useState({});
 
   // timer tick
   const [nowTick, setNowTick] = useState(Date.now());
@@ -124,9 +138,26 @@ export default function App() {
   const paused = !!roomData?.settings?.paused;
   const allowAutoPick = roomData?.settings?.allowAutoPick ?? true;
 
+  // Team name mapping stored in settings.teamNames (slotId -> label)
+  const teamNamesMap = roomData?.settings?.teamNames ?? EMPTY_TEAM_NAMES;
+
   const activeSlots = useMemo(() => TEAM_SLOTS.slice(0, teamCount), [teamCount]);
 
+  const teamLabel = (slotId) => {
+    const v = teamNamesMap?.[slotId];
+    const cleaned = typeof v === "string" ? v.trim() : "";
+    return cleaned ? cleaned : slotId;
+  };
+
   const isHost = roomData?.hostId === clientId;
+
+  // keep host name editor in sync when host joins / room updates / teamCount changes
+  useEffect(() => {
+    if (!joined || !isHost) return;
+    const base = buildDefaultTeamNamesMap(teamCount);
+    const merged = { ...base, ...(teamNamesMap || {}) };
+    setHostTeamNamesInput(merged);
+  }, [joined, isHost, teamCount, teamNamesMap]);
 
   // slots + participants (clean deps)
   const participants = useMemo(() => {
@@ -160,10 +191,10 @@ export default function App() {
     return m;
   }, [playersArray]);
 
-  // teams
+  // teams (room stores slotIds as names; we display via teamLabel)
   const teams = roomData?.teams || activeSlots.map((name) => ({ name, squadIds: [] }));
 
-  // picks (clean deps)
+  // picks (IMPORTANT: stable fallback)
   const picks = roomData?.picks ?? EMPTY_PICKS;
 
   const pickLookup = useMemo(() => {
@@ -229,7 +260,9 @@ export default function App() {
         timerSeconds: initialTimer,
         started: false,
         paused: false,
-        allowAutoPick: true
+        allowAutoPick: true,
+        // slotId -> display label
+        teamNames: buildDefaultTeamNamesMap(initialTeamCount)
       },
       slots: {},
       players: initialPlayersObj,
@@ -316,9 +349,19 @@ export default function App() {
     if (started) return setStatus("Can’t change team count after start.");
 
     const next = clamp(Number(n), 2, 12);
+
+    // preserve existing names when possible
+    const base = buildDefaultTeamNamesMap(next);
+    const preserved = {};
+    Object.keys(base).forEach((slot) => {
+      const existing = teamNamesMap?.[slot];
+      preserved[slot] = typeof existing === "string" && existing.trim() ? existing.trim() : base[slot];
+    });
+
     try {
       await update(ref(db, `rooms/${code}`), {
         "settings/teamCount": next,
+        "settings/teamNames": preserved,
         teams: TEAM_SLOTS.slice(0, next).map((name) => ({ name, squadIds: [] })),
         picks: [],
         state: {
@@ -346,6 +389,27 @@ export default function App() {
     } catch (e) {
       console.error(e);
       setStatus("Failed to update timer.");
+    }
+  };
+
+  const hostSaveTeamNames = async () => {
+    const code = roomCode.trim();
+    if (!code || !isHost) return;
+
+    // sanitize + ensure all active slots exist
+    const next = {};
+    activeSlots.forEach((slot) => {
+      const raw = hostTeamNamesInput?.[slot];
+      const cleaned = typeof raw === "string" ? raw.trim() : "";
+      next[slot] = cleaned ? cleaned : slot;
+    });
+
+    try {
+      await update(ref(db, `rooms/${code}`), { "settings/teamNames": next });
+      setStatus("Team names updated.");
+    } catch (e) {
+      console.error(e);
+      setStatus("Failed to update team names.");
     }
   };
 
@@ -497,7 +561,7 @@ export default function App() {
     if (!code) return;
     if (!started || paused) return setStatus("Draft not running.");
     if (!iAmInSlot) return setStatus("You must claim this slot to draft.");
-    if (teamSlot !== expectedTeam) return setStatus(`Waiting for ${expectedTeam}.`);
+    if (teamSlot !== expectedTeam) return setStatus(`Waiting for ${teamLabel(expectedTeam)}.`);
 
     setStatus("Drafting...");
     try {
@@ -540,7 +604,7 @@ export default function App() {
           overall: room.state?.overallPick ?? 1,
           round: r,
           pickInRound: pir,
-          team: teamSlot,
+          team: teamSlot, // slotId (stable)
           playerId: pl.id,
           ts: Date.now()
         });
@@ -619,7 +683,6 @@ export default function App() {
           const secs = room.settings.timerSeconds ?? 60;
 
           if (!chosen) {
-            // just reset timer if somehow no valid
             room.state.clockEndsAt = Date.now() + secs * 1000;
             return room;
           }
@@ -692,7 +755,11 @@ export default function App() {
             <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>
               Choose Team Slot
             </label>
-            <select className="search-box" value={teamSlot} onChange={(e) => setTeamSlot(e.target.value)}>
+            <select
+              className="search-box"
+              value={teamSlot}
+              onChange={(e) => setTeamSlot(e.target.value)}
+            >
               {TEAM_SLOTS.map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -719,7 +786,10 @@ export default function App() {
 
         <div style={{ marginTop: 6 }}>
           Room: <b>{roomCode.trim()}</b> • You: <b>{displayName || "?"}</b> • Slot:{" "}
-          <b>{teamSlot}</b> {iAmInSlot ? "✅" : "❌ (slot not claimed by you)"}
+          <b>
+            {teamSlot} ({teamLabel(teamSlot)})
+          </b>{" "}
+          {iAmInSlot ? "✅" : "❌ (slot not claimed by you)"}
         </div>
 
         <div style={{ marginTop: 6 }}>
@@ -728,7 +798,7 @@ export default function App() {
             {started ? (paused ? "PAUSED" : "LIVE") : "NOT STARTED"}
           </b>
           {" • "}
-          On the clock: <b>{expectedTeam}</b>
+          On the clock: <b>{teamLabel(expectedTeam)}</b>
           {" • "}
           Round <b>{round}</b> Pick <b>{pickInRound}</b> (Overall <b>{overallPick}</b>)
           {" • "}
@@ -753,7 +823,7 @@ export default function App() {
             const label = info ? `${info.name}${info.ready ? " ✅" : ""}` : "Open";
             return (
               <span key={s} style={{ marginRight: 10 }}>
-                {s}: <b>{label}</b>
+                {teamLabel(s)}: <b>{label}</b>
               </span>
             );
           })}
@@ -824,6 +894,35 @@ export default function App() {
               <button onClick={hostResetRoom}>Reset Room</button>
             </div>
 
+            <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid #eee" }}>
+              <h4 style={{ margin: "0 0 8px" }}>Custom Team Names</h4>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 520 }}>
+                {activeSlots.map((slot) => (
+                  <label key={slot} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <span style={{ width: 90, opacity: 0.85 }}>{slot}</span>
+                    <input
+                      className="search-box"
+                      value={hostTeamNamesInput?.[slot] ?? slot}
+                      onChange={(e) =>
+                        setHostTeamNamesInput((prev) => ({ ...(prev || {}), [slot]: e.target.value }))
+                      }
+                      placeholder={`Name for ${slot}`}
+                      style={{ margin: 0 }}
+                      disabled={false}
+                    />
+                  </label>
+                ))}
+
+                <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                  <button onClick={hostSaveTeamNames}>Save Team Names</button>
+                  <span style={{ opacity: 0.85 }}>
+                    These names show on the board + turn order display.
+                  </span>
+                </div>
+              </div>
+            </div>
+
             <div style={{ marginTop: 8, opacity: 0.85 }}>
               Need <b>{teamCount}</b> slots claimed to start.
             </div>
@@ -859,12 +958,7 @@ export default function App() {
           {filteredPlayers.map((p) => {
             const isMyTurn = started && !paused && iAmInSlot && teamSlot === expectedTeam;
             return (
-              <div
-                key={p.id}
-                className="player-card"
-                onClick={() => {}}
-                style={{ cursor: "default" }}
-              >
+              <div key={p.id} className="player-card" onClick={() => {}} style={{ cursor: "default" }}>
                 <span>
                   {p.name} <span className={`role-badge ${p.role}`}>{p.role}</span>
                 </span>
@@ -892,8 +986,11 @@ export default function App() {
                       Round
                     </th>
                     {activeSlots.map((t) => (
-                      <th key={t} style={{ textAlign: "left", padding: 8, borderBottom: "1px solid #ddd" }}>
-                        {t}
+                      <th
+                        key={t}
+                        style={{ textAlign: "left", padding: 8, borderBottom: "1px solid #ddd" }}
+                      >
+                        {teamLabel(t)}
                       </th>
                     ))}
                   </tr>
@@ -931,7 +1028,7 @@ export default function App() {
             return (
               <div key={team.name} className={`team-card ${isOnClock ? "current-turn" : ""}`}>
                 <h3>
-                  {team.name} ({total}/{MAX_SQUAD}) {isOnClock ? "⏱" : ""}
+                  {teamLabel(team.name)} ({total}/{MAX_SQUAD}) {isOnClock ? "⏱" : ""}
                 </h3>
                 <p>
                   BAT: {counts.BAT}/{ROLE_LIMITS.BAT} | BOWL: {counts.BOWL}/{ROLE_LIMITS.BOWL} | ALLROUND:{" "}
