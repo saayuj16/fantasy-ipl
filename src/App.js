@@ -8,6 +8,7 @@ import { ref, onValue, get, set, update, runTransaction } from "firebase/databas
 
 const ROLE_LIMITS = { BAT: 5, BOWL: 5, ALLROUND: 3, WK: 2 };
 const MAX_SQUAD = 15;
+const EMPTY_PICKS = [];
 
 const TEAM_SLOTS = [
   "Team 1",
@@ -163,7 +164,7 @@ export default function App() {
   const teams = roomData?.teams || activeSlots.map((name) => ({ name, squadIds: [] }));
 
   // picks (clean deps)
-  const picks = roomData?.picks || [];
+  const picks = roomData?.picks ?? EMPTY_PICKS;
 
   const pickLookup = useMemo(() => {
     const m = new Map();
