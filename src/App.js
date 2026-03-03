@@ -3,10 +3,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./fantasy-ipl.css";
 import { players as allPlayers } from "./players";
 import { db } from "./firebase";
-
 import { ref, onValue, get, set, update, runTransaction } from "firebase/database";
 
-const ROLE_LIMITS = { BAT: 5, BOWL: 5, ALLROUND: 3, WK: 2 };
+const ROLE_LIMITS = { BAT: 6, BOWL: 6, ALLROUND: 4, WK: 3 };
 const MAX_SQUAD = 15;
 
 const TEAM_SLOTS = [
@@ -26,9 +25,8 @@ const TEAM_SLOTS = [
 
 const ROLE_OPTIONS = ["ALL", "BAT", "BOWL", "ALLROUND", "WK"];
 
-// IMPORTANT: stable empty arrays/objects so hooks deps don't change every render
+// Stable fallback so hook deps don't change every render (fixes Vercel CI lint warning issue)
 const EMPTY_PICKS = [];
-const EMPTY_TEAM_NAMES = Object.freeze({});
 
 function makeClientId() {
   const key = "fantasy_ipl_client_id";
@@ -44,28 +42,48 @@ function clamp(n, a, b) {
   return Math.max(a, Math.min(b, n));
 }
 
-function currentPickTeamName(teamCount, round, pickInRound) {
-  const idx = round % 2 === 1 ? pickInRound - 1 : teamCount - pickInRound;
-  return TEAM_SLOTS.slice(0, teamCount)[idx] || TEAM_SLOTS[0];
+function shuffleArray(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }
 
-function nextPickState(teamCount, round, pickInRound) {
+// Uses a stored order array (slotIds) and does snake per round
+function currentPickTeamName(order, round, pickInRound) {
+  const teamCount = order.length;
+  const idx = round % 2 === 1 ? pickInRound - 1 : teamCount - pickInRound;
+  return order[idx] || order[0];
+}
+
+function nextPickState(order, round, pickInRound) {
+  const teamCount = order.length;
   let nextRound = round;
   let nextPick = pickInRound + 1;
   if (nextPick > teamCount) {
     nextRound = round + 1;
     nextPick = 1;
   }
-  const nextTeam = currentPickTeamName(teamCount, nextRound, nextPick);
+  const nextTeam = currentPickTeamName(order, nextRound, nextPick);
   return { round: nextRound, pickInRound: nextPick, onTheClockTeam: nextTeam };
 }
 
-function buildDefaultTeamNamesMap(teamCount) {
-  const m = {};
-  TEAM_SLOTS.slice(0, teamCount).forEach((slot) => {
-    m[slot] = slot;
-  });
-  return m;
+function getOrderForTeamCount(order, teamCount) {
+  const fallback = TEAM_SLOTS.slice(0, teamCount);
+  if (!Array.isArray(order) || order.length !== teamCount) return fallback;
+
+  // Ensure it contains the right slots (defensive)
+  const allowed = new Set(fallback);
+  const filtered = order.filter((x) => allowed.has(x));
+  if (filtered.length !== teamCount) return fallback;
+
+  // Ensure unique
+  const uniq = new Set(filtered);
+  if (uniq.size !== teamCount) return fallback;
+
+  return filtered;
 }
 
 export default function App() {
@@ -88,9 +106,6 @@ export default function App() {
   // host inputs
   const [hostTeamCountInput, setHostTeamCountInput] = useState(6);
   const [hostTimerInput, setHostTimerInput] = useState(60);
-
-  // host team name editor (map of slotId -> custom label)
-  const [hostTeamNamesInput, setHostTeamNamesInput] = useState({});
 
   // timer tick
   const [nowTick, setNowTick] = useState(Date.now());
@@ -138,28 +153,24 @@ export default function App() {
   const paused = !!roomData?.settings?.paused;
   const allowAutoPick = roomData?.settings?.allowAutoPick ?? true;
 
-  // Team name mapping stored in settings.teamNames (slotId -> label)
-  const teamNamesMap = roomData?.settings?.teamNames ?? EMPTY_TEAM_NAMES;
-
   const activeSlots = useMemo(() => TEAM_SLOTS.slice(0, teamCount), [teamCount]);
 
-  const teamLabel = (slotId) => {
-    const v = teamNamesMap?.[slotId];
-    const cleaned = typeof v === "string" ? v.trim() : "";
-    return cleaned ? cleaned : slotId;
-  };
+  // Draft order stored as slotIds (not labels)
+  const draftOrder = useMemo(() => {
+    const raw = roomData?.settings?.draftOrder;
+    return getOrderForTeamCount(raw, teamCount);
+  }, [roomData?.settings?.draftOrder, teamCount]);
 
   const isHost = roomData?.hostId === clientId;
 
-  // keep host name editor in sync when host joins / room updates / teamCount changes
-  useEffect(() => {
-    if (!joined || !isHost) return;
-    const base = buildDefaultTeamNamesMap(teamCount);
-    const merged = { ...base, ...(teamNamesMap || {}) };
-    setHostTeamNamesInput(merged);
-  }, [joined, isHost, teamCount, teamNamesMap]);
+  // slot label: if claimed, use that person's chosen displayName as the "team name"
+  const slotLabel = (slotId) => {
+    const n = roomData?.slots?.[slotId]?.name;
+    const cleaned = typeof n === "string" ? n.trim() : "";
+    return cleaned ? cleaned : slotId;
+  };
 
-  // slots + participants (clean deps)
+  // slots + participants
   const participants = useMemo(() => {
     const s = roomData?.slots;
     if (!s) return [];
@@ -177,7 +188,7 @@ export default function App() {
 
   const iAmInSlot = slotInfo?.claimedBy === clientId;
 
-  // players (clean deps)
+  // players
   const playersArray = useMemo(() => {
     const p = roomData?.players;
     return p ? Object.values(p) : [];
@@ -191,10 +202,10 @@ export default function App() {
     return m;
   }, [playersArray]);
 
-  // teams (room stores slotIds as names; we display via teamLabel)
+  // teams
   const teams = roomData?.teams || activeSlots.map((name) => ({ name, squadIds: [] }));
 
-  // picks (IMPORTANT: stable fallback)
+  // picks (stable fallback for CI)
   const picks = roomData?.picks ?? EMPTY_PICKS;
 
   const pickLookup = useMemo(() => {
@@ -207,12 +218,12 @@ export default function App() {
   const overallPick = roomData?.state?.overallPick ?? 1;
   const round = roomData?.state?.round ?? 1;
   const pickInRound = roomData?.state?.pickInRound ?? 1;
-  const onTheClockTeam = roomData?.state?.onTheClockTeam ?? activeSlots[0];
+  const onTheClockTeam = roomData?.state?.onTheClockTeam ?? draftOrder[0];
   const clockEndsAt = roomData?.state?.clockEndsAt ?? 0;
 
   const expectedTeam = useMemo(
-    () => currentPickTeamName(teamCount, round, pickInRound),
-    [teamCount, round, pickInRound]
+    () => currentPickTeamName(draftOrder, round, pickInRound),
+    [draftOrder, round, pickInRound]
   );
 
   // keep onTheClockTeam consistent (host-only correction)
@@ -252,6 +263,7 @@ export default function App() {
   function buildInitialRoom() {
     const initialTeamCount = 6;
     const initialTimer = 60;
+    const initialOrder = TEAM_SLOTS.slice(0, initialTeamCount); // unshuffled until start
     return {
       createdAt: Date.now(),
       hostId: clientId,
@@ -261,8 +273,7 @@ export default function App() {
         started: false,
         paused: false,
         allowAutoPick: true,
-        // slotId -> display label
-        teamNames: buildDefaultTeamNamesMap(initialTeamCount)
+        draftOrder: initialOrder
       },
       slots: {},
       players: initialPlayersObj,
@@ -272,7 +283,7 @@ export default function App() {
         overallPick: 1,
         round: 1,
         pickInRound: 1,
-        onTheClockTeam: TEAM_SLOTS[0],
+        onTheClockTeam: initialOrder[0],
         clockEndsAt: 0
       }
     };
@@ -349,26 +360,19 @@ export default function App() {
     if (started) return setStatus("Can’t change team count after start.");
 
     const next = clamp(Number(n), 2, 12);
-
-    // preserve existing names when possible
-    const base = buildDefaultTeamNamesMap(next);
-    const preserved = {};
-    Object.keys(base).forEach((slot) => {
-      const existing = teamNamesMap?.[slot];
-      preserved[slot] = typeof existing === "string" && existing.trim() ? existing.trim() : base[slot];
-    });
+    const nextOrder = TEAM_SLOTS.slice(0, next);
 
     try {
       await update(ref(db, `rooms/${code}`), {
         "settings/teamCount": next,
-        "settings/teamNames": preserved,
+        "settings/draftOrder": nextOrder,
         teams: TEAM_SLOTS.slice(0, next).map((name) => ({ name, squadIds: [] })),
         picks: [],
         state: {
           overallPick: 1,
           round: 1,
           pickInRound: 1,
-          onTheClockTeam: TEAM_SLOTS[0],
+          onTheClockTeam: nextOrder[0],
           clockEndsAt: 0
         }
       });
@@ -392,24 +396,25 @@ export default function App() {
     }
   };
 
-  const hostSaveTeamNames = async () => {
+  const hostReshuffleOrder = async () => {
     const code = roomCode.trim();
     if (!code || !isHost) return;
-
-    // sanitize + ensure all active slots exist
-    const next = {};
-    activeSlots.forEach((slot) => {
-      const raw = hostTeamNamesInput?.[slot];
-      const cleaned = typeof raw === "string" ? raw.trim() : "";
-      next[slot] = cleaned ? cleaned : slot;
-    });
+    if (started) return setStatus("Can’t reshuffle after start.");
 
     try {
-      await update(ref(db, `rooms/${code}`), { "settings/teamNames": next });
-      setStatus("Team names updated.");
+      const shuffled = shuffleArray(TEAM_SLOTS.slice(0, teamCount));
+      await update(ref(db, `rooms/${code}`), {
+        "settings/draftOrder": shuffled,
+        "state/onTheClockTeam": shuffled[0],
+        "state/round": 1,
+        "state/pickInRound": 1,
+        "state/overallPick": 1,
+        "state/clockEndsAt": 0
+      });
+      setStatus("Draft order reshuffled.");
     } catch (e) {
       console.error(e);
-      setStatus("Failed to update team names.");
+      setStatus("Failed to reshuffle order.");
     }
   };
 
@@ -423,13 +428,16 @@ export default function App() {
 
     try {
       const now = Date.now();
+      const shuffled = shuffleArray(TEAM_SLOTS.slice(0, teamCount));
+
       await update(ref(db, `rooms/${code}`), {
         "settings/started": true,
         "settings/paused": false,
+        "settings/draftOrder": shuffled,
         "state/overallPick": 1,
         "state/round": 1,
         "state/pickInRound": 1,
-        "state/onTheClockTeam": TEAM_SLOTS[0],
+        "state/onTheClockTeam": shuffled[0],
         "state/clockEndsAt": now + timerSeconds * 1000
       });
       setStatus("Draft started!");
@@ -472,6 +480,7 @@ export default function App() {
         if (!room) return room;
 
         const tc = room.settings?.teamCount ?? 6;
+        const order = getOrderForTeamCount(room.settings?.draftOrder, tc);
 
         // reset players
         const p = room.players || {};
@@ -485,11 +494,12 @@ export default function App() {
         room.picks = [];
         room.settings.started = false;
         room.settings.paused = false;
+        room.settings.draftOrder = order; // keep order as-is (host can reshuffle or start again)
         room.state = {
           overallPick: 1,
           round: 1,
           pickInRound: 1,
-          onTheClockTeam: TEAM_SLOTS[0],
+          onTheClockTeam: order[0],
           clockEndsAt: 0
         };
 
@@ -561,7 +571,7 @@ export default function App() {
     if (!code) return;
     if (!started || paused) return setStatus("Draft not running.");
     if (!iAmInSlot) return setStatus("You must claim this slot to draft.");
-    if (teamSlot !== expectedTeam) return setStatus(`Waiting for ${teamLabel(expectedTeam)}.`);
+    if (teamSlot !== expectedTeam) return setStatus(`Waiting for ${slotLabel(expectedTeam)}.`);
 
     setStatus("Drafting...");
     try {
@@ -569,9 +579,11 @@ export default function App() {
         if (!room?.settings?.started || room.settings?.paused) return room;
 
         const tc = room.settings.teamCount ?? 6;
+        const order = getOrderForTeamCount(room.settings?.draftOrder, tc);
+
         const r = room.state?.round ?? 1;
         const pir = room.state?.pickInRound ?? 1;
-        const expected = currentPickTeamName(tc, r, pir);
+        const expected = currentPickTeamName(order, r, pir);
 
         if (expected !== teamSlot) return room;
 
@@ -604,12 +616,12 @@ export default function App() {
           overall: room.state?.overallPick ?? 1,
           round: r,
           pickInRound: pir,
-          team: teamSlot, // slotId (stable)
+          team: teamSlot, // slotId
           playerId: pl.id,
           ts: Date.now()
         });
 
-        const next = nextPickState(tc, r, pir);
+        const next = nextPickState(order, r, pir);
         room.state = room.state || {};
         room.state.overallPick = (room.state.overallPick ?? 1) + 1;
         room.state.round = next.round;
@@ -647,23 +659,24 @@ export default function App() {
           if (!room?.settings?.started || room.settings?.paused) return room;
 
           const tc = room.settings.teamCount ?? 6;
+          const order = getOrderForTeamCount(room.settings?.draftOrder, tc);
+
           const r = room.state?.round ?? 1;
           const pir = room.state?.pickInRound ?? 1;
-          const teamName = currentPickTeamName(tc, r, pir);
-
-          const available = Object.values(room.players || {})
-            .filter((p) => !p.drafted)
-            .sort((a, b) => a.name.localeCompare(b.name));
-
-          if (available.length === 0) return room;
+          const teamName = currentPickTeamName(order, r, pir);
 
           const tIdx = (room.teams || []).findIndex((t) => t.name === teamName);
           if (tIdx < 0) return room;
 
           const team = room.teams[tIdx];
           const squadIds = team.squadIds || [];
+          if (squadIds.length >= MAX_SQUAD) {
+            const secs = room.settings.timerSeconds ?? 60;
+            room.state.clockEndsAt = Date.now() + secs * 1000;
+            return room;
+          }
 
-          // counts
+          // current role counts
           const roleCounts = { BAT: 0, BOWL: 0, ALLROUND: 0, WK: 0 };
           for (const id of squadIds) {
             const p2 = room.players?.[String(id)];
@@ -671,22 +684,56 @@ export default function App() {
             if (roleCounts[p2.role] !== undefined) roleCounts[p2.role] += 1;
           }
 
-          // choose first valid
+          // deficits vs ideal (ROLE_LIMITS sums to 15, perfect balance target)
+          const deficits = {
+            BAT: (ROLE_LIMITS.BAT ?? 0) - (roleCounts.BAT ?? 0),
+            BOWL: (ROLE_LIMITS.BOWL ?? 0) - (roleCounts.BOWL ?? 0),
+            ALLROUND: (ROLE_LIMITS.ALLROUND ?? 0) - (roleCounts.ALLROUND ?? 0),
+            WK: (ROLE_LIMITS.WK ?? 0) - (roleCounts.WK ?? 0)
+          };
+
+          // Available players
+          const available = Object.values(room.players || {}).filter((p) => !p.drafted);
+          if (available.length === 0) return room;
+
+          // Choose a role that helps balance most: highest deficit first
+          const rolePriority = Object.keys(deficits)
+            .map((role) => ({ role, deficit: deficits[role] }))
+            .filter((x) => x.deficit > 0)
+            .sort((a, b) => b.deficit - a.deficit);
+
           let chosen = null;
-          for (const cand of available) {
-            if (squadIds.length >= MAX_SQUAD) break;
-            if ((roleCounts[cand.role] ?? 0) >= (ROLE_LIMITS[cand.role] ?? 0)) continue;
-            chosen = cand;
-            break;
+
+          // 1) Try: pick a player from the most-needed roles (in order)
+          for (const rp of rolePriority) {
+            const role = rp.role;
+            const candidates = available
+              .filter((p) => p.role === role)
+              .sort((a, b) => a.name.localeCompare(b.name));
+            if (candidates.length > 0) {
+              // If you add p.rank later, swap this to sort by rank/points instead of name.
+              chosen = candidates[0];
+              break;
+            }
+          }
+
+          // 2) Fallback: any valid player that doesn't break role limits
+          if (!chosen) {
+            const anyValid = available
+              .filter((p) => (roleCounts[p.role] ?? 0) < (ROLE_LIMITS[p.role] ?? 0))
+              .sort((a, b) => a.name.localeCompare(b.name));
+            if (anyValid.length > 0) chosen = anyValid[0];
           }
 
           const secs = room.settings.timerSeconds ?? 60;
 
           if (!chosen) {
+            // no valid fits role limits; just reset timer to avoid deadlock
             room.state.clockEndsAt = Date.now() + secs * 1000;
             return room;
           }
 
+          // apply pick
           const pid = String(chosen.id);
           room.players[pid] = { ...chosen, drafted: true, owner: teamName };
           room.teams[tIdx] = { ...team, squadIds: [...squadIds, chosen.id] };
@@ -702,7 +749,8 @@ export default function App() {
             auto: true
           });
 
-          const next = nextPickState(tc, r, pir);
+          const next = nextPickState(order, r, pir);
+          room.state = room.state || {};
           room.state.overallPick = (room.state.overallPick ?? 1) + 1;
           room.state.round = next.round;
           room.state.pickInRound = next.pickInRound;
@@ -728,7 +776,7 @@ export default function App() {
     return (
       <div className="App">
         <header>
-          <h1>⚡ Fantasy IPL Draft Room</h1>
+          <h1>Fantasy IPL Draft Room</h1>
           <p>Enter a room code. First person to create it becomes Host.</p>
         </header>
 
@@ -755,11 +803,7 @@ export default function App() {
             <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>
               Choose Team Slot
             </label>
-            <select
-              className="search-box"
-              value={teamSlot}
-              onChange={(e) => setTeamSlot(e.target.value)}
-            >
+            <select className="search-box" value={teamSlot} onChange={(e) => setTeamSlot(e.target.value)}>
               {TEAM_SLOTS.map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -782,14 +826,11 @@ export default function App() {
   return (
     <div className="App">
       <header>
-        <h1>⚡ Fantasy IPL Draft Room</h1>
+        <h1>Fantasy IPL Draft Room</h1>
 
         <div style={{ marginTop: 6 }}>
           Room: <b>{roomCode.trim()}</b> • You: <b>{displayName || "?"}</b> • Slot:{" "}
-          <b>
-            {teamSlot} ({teamLabel(teamSlot)})
-          </b>{" "}
-          {iAmInSlot ? "✅" : "❌ (slot not claimed by you)"}
+          <b>{slotLabel(teamSlot)}</b> {iAmInSlot ? " (claimed)" : " (not claimed by you)"}
         </div>
 
         <div style={{ marginTop: 6 }}>
@@ -798,7 +839,7 @@ export default function App() {
             {started ? (paused ? "PAUSED" : "LIVE") : "NOT STARTED"}
           </b>
           {" • "}
-          On the clock: <b>{teamLabel(expectedTeam)}</b>
+          On the clock: <b>{slotLabel(expectedTeam)}</b>
           {" • "}
           Round <b>{round}</b> Pick <b>{pickInRound}</b> (Overall <b>{overallPick}</b>)
           {" • "}
@@ -817,13 +858,22 @@ export default function App() {
         </div>
 
         <div style={{ marginTop: 8 }}>
+          <b>Draft order:</b>{" "}
+          {draftOrder.map((s, i) => (
+            <span key={s} style={{ marginRight: 10 }}>
+              {i + 1}. <b>{slotLabel(s)}</b>
+            </span>
+          ))}
+        </div>
+
+        <div style={{ marginTop: 8 }}>
           <b>Slots:</b>{" "}
           {activeSlots.map((s) => {
             const info = (roomData?.slots && roomData.slots[s]) || null;
-            const label = info ? `${info.name}${info.ready ? " ✅" : ""}` : "Open";
+            const label = info ? `${info.name}${info.ready ? " (ready)" : ""}` : "Open";
             return (
               <span key={s} style={{ marginRight: 10 }}>
-                {teamLabel(s)}: <b>{label}</b>
+                {slotLabel(s)}: <b>{label}</b>
               </span>
             );
           })}
@@ -879,8 +929,12 @@ export default function App() {
                 </button>
               </label>
 
+              <button onClick={hostReshuffleOrder} disabled={started}>
+                Reshuffle Order
+              </button>
+
               <button onClick={hostStartDraft} disabled={started || claimedCount < teamCount}>
-                Start Draft
+                Start Draft (random order)
               </button>
 
               <button onClick={hostTogglePause} disabled={!started}>
@@ -892,35 +946,6 @@ export default function App() {
               </button>
 
               <button onClick={hostResetRoom}>Reset Room</button>
-            </div>
-
-            <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid #eee" }}>
-              <h4 style={{ margin: "0 0 8px" }}>Custom Team Names</h4>
-
-              <div style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 520 }}>
-                {activeSlots.map((slot) => (
-                  <label key={slot} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                    <span style={{ width: 90, opacity: 0.85 }}>{slot}</span>
-                    <input
-                      className="search-box"
-                      value={hostTeamNamesInput?.[slot] ?? slot}
-                      onChange={(e) =>
-                        setHostTeamNamesInput((prev) => ({ ...(prev || {}), [slot]: e.target.value }))
-                      }
-                      placeholder={`Name for ${slot}`}
-                      style={{ margin: 0 }}
-                      disabled={false}
-                    />
-                  </label>
-                ))}
-
-                <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                  <button onClick={hostSaveTeamNames}>Save Team Names</button>
-                  <span style={{ opacity: 0.85 }}>
-                    These names show on the board + turn order display.
-                  </span>
-                </div>
-              </div>
             </div>
 
             <div style={{ marginTop: 8, opacity: 0.85 }}>
@@ -985,12 +1010,9 @@ export default function App() {
                     <th style={{ textAlign: "left", padding: 8, borderBottom: "1px solid #ddd" }}>
                       Round
                     </th>
-                    {activeSlots.map((t) => (
-                      <th
-                        key={t}
-                        style={{ textAlign: "left", padding: 8, borderBottom: "1px solid #ddd" }}
-                      >
-                        {teamLabel(t)}
+                    {draftOrder.map((t) => (
+                      <th key={t} style={{ textAlign: "left", padding: 8, borderBottom: "1px solid #ddd" }}>
+                        {slotLabel(t)}
                       </th>
                     ))}
                   </tr>
@@ -1001,7 +1023,7 @@ export default function App() {
                       <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>
                         <b>{rNum}</b>
                       </td>
-                      {activeSlots.map((t) => {
+                      {draftOrder.map((t) => {
                         const pick = pickLookup.get(`${rNum}_${t}`);
                         let label = "-";
                         if (pick) {
@@ -1028,7 +1050,7 @@ export default function App() {
             return (
               <div key={team.name} className={`team-card ${isOnClock ? "current-turn" : ""}`}>
                 <h3>
-                  {teamLabel(team.name)} ({total}/{MAX_SQUAD}) {isOnClock ? "⏱" : ""}
+                  {slotLabel(team.name)} ({total}/{MAX_SQUAD}) {isOnClock ? " (on clock)" : ""}
                 </h3>
                 <p>
                   BAT: {counts.BAT}/{ROLE_LIMITS.BAT} | BOWL: {counts.BOWL}/{ROLE_LIMITS.BOWL} | ALLROUND:{" "}
