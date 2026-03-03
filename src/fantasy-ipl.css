@@ -1,0 +1,108 @@
+/* src/fantasy-ipl.css */
+
+.App {
+  font-family: Arial, sans-serif;
+  padding: 20px;
+  background: #f2f2f2;
+}
+
+header {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.container {
+  display: flex;
+  gap: 20px;
+}
+
+/* Available Players */
+.player-list {
+  flex: 1;
+  background: #fff;
+  padding: 15px;
+  border-radius: 8px;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+.search-box {
+  width: 100%;
+  padding: 5px;
+  margin-bottom: 10px;
+}
+
+.filters {
+  margin-bottom: 10px;
+}
+
+.filters button {
+  margin-right: 5px;
+  padding: 5px 8px;
+  border: none;
+  background: #ddd;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.filters button.active {
+  background: #ffcc00;
+}
+
+/* Player card */
+.player-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #eee;
+  margin-bottom: 5px;
+  padding: 5px 10px;
+  border-radius: 4px;
+}
+
+.player-card button {
+  padding: 2px 6px;
+  border: none;
+  background: #28a745;
+  color: #fff;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.player-card.drafted {
+  background: #ccc;
+  color: #333;
+}
+
+.role-badge {
+  font-size: 0.8em;
+  padding: 2px 4px;
+  border-radius: 4px;
+  margin-left: 5px;
+  color: #fff;
+}
+
+.role-badge.BAT { background: #f39c12; }
+.role-badge.BOWL { background: #c0392b; }
+.role-badge.ALLROUND { background: #8e44ad; }
+.role-badge.WK { background: #2980b9; }
+
+/* Teams */
+.teams {
+  flex: 1.5;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 15px;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+.team-card {
+  background: #fff;
+  padding: 10px;
+  border-radius: 8px;
+}
+
+.team-card.current-turn {
+  border: 2px solid #ffcc00;
+}
