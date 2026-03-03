@@ -5,7 +5,7 @@ import { players as allPlayers } from "./players";
 import { db } from "./firebase";
 import { ref, onValue, get, set, update, runTransaction } from "firebase/database";
 
-const ROLE_LIMITS = { BAT: 6, BOWL: 6, ALLROUND: 4, WK: 3 };
+const ROLE_LIMITS = { BAT: 5, BOWL: 5, ALLROUND: 3, WK: 2 };
 const MAX_SQUAD = 15;
 
 const TEAM_SLOTS = [
@@ -25,7 +25,7 @@ const TEAM_SLOTS = [
 
 const ROLE_OPTIONS = ["ALL", "BAT", "BOWL", "ALLROUND", "WK"];
 
-// Stable fallback so hook deps don't change every render (fixes Vercel CI lint warning issue)
+// Stable fallback so hook deps don't change every render (fixes CI lint deps issues)
 const EMPTY_PICKS = [];
 
 function makeClientId() {
@@ -74,16 +74,19 @@ function getOrderForTeamCount(order, teamCount) {
   const fallback = TEAM_SLOTS.slice(0, teamCount);
   if (!Array.isArray(order) || order.length !== teamCount) return fallback;
 
-  // Ensure it contains the right slots (defensive)
   const allowed = new Set(fallback);
   const filtered = order.filter((x) => allowed.has(x));
   if (filtered.length !== teamCount) return fallback;
 
-  // Ensure unique
   const uniq = new Set(filtered);
   if (uniq.size !== teamCount) return fallback;
 
   return filtered;
+}
+
+function isMobileNow() {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia("(max-width: 900px)").matches;
 }
 
 export default function App() {
@@ -96,12 +99,17 @@ export default function App() {
   const [joined, setJoined] = useState(false);
   const [status, setStatus] = useState("");
 
-  // room data
+  // room data (live after join)
   const [roomData, setRoomData] = useState(null);
+
+  // pre-join preview of room (slot availability)
+  const [previewRoom, setPreviewRoom] = useState(null);
 
   // filters
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
+  const [needOnly, setNeedOnly] = useState(false);
+  const [sortMode, setSortMode] = useState("AZ"); // AZ | ROLE | NEED
 
   // host inputs
   const [hostTeamCountInput, setHostTeamCountInput] = useState(6);
@@ -110,6 +118,10 @@ export default function App() {
   // timer tick
   const [nowTick, setNowTick] = useState(Date.now());
 
+  // collapsible teams + history
+  const [collapsedTeams, setCollapsedTeams] = useState(() => (isMobileNow() ? {} : {}));
+  const [historyOpen, setHistoryOpen] = useState(() => !isMobileNow());
+
   const roomPath = useMemo(() => {
     const code = roomCode.trim();
     return code ? `rooms/${code}` : null;
@@ -117,12 +129,24 @@ export default function App() {
 
   const roomRef = useMemo(() => (roomPath ? ref(db, roomPath) : null), [roomPath]);
 
-  // subscribe to room
+  // subscribe to room (after join)
   useEffect(() => {
     if (!joined || !roomRef) return;
     const unsub = onValue(roomRef, (snap) => setRoomData(snap.val() || null));
     return () => unsub();
   }, [joined, roomRef]);
+
+  // preview subscribe (before join) to show slot availability
+  useEffect(() => {
+    const code = roomCode.trim();
+    if (!code) {
+      setPreviewRoom(null);
+      return;
+    }
+    const r = ref(db, `rooms/${code}`);
+    const unsub = onValue(r, (snap) => setPreviewRoom(snap.val() || null));
+    return () => unsub();
+  }, [roomCode]);
 
   // tick for countdown UI
   useEffect(() => {
@@ -170,6 +194,40 @@ export default function App() {
     return cleaned ? cleaned : slotId;
   };
 
+  // PREVIEW helpers for join screen
+  const previewTeamCount = previewRoom?.settings?.teamCount ?? 6;
+  const previewActiveSlots = useMemo(
+    () => TEAM_SLOTS.slice(0, previewTeamCount),
+    [previewTeamCount]
+  );
+  const previewSlots = previewRoom?.slots || {};
+  const previewSlotStatus = (slotId) => previewSlots?.[slotId] || null;
+  const previewSlotLabel = (slotId) => {
+    const n = previewSlots?.[slotId]?.name;
+    const cleaned = typeof n === "string" ? n.trim() : "";
+    return cleaned ? cleaned : slotId;
+  };
+
+  // auto-select first open slot when room code changes / preview loads (only if user hasn't picked yet)
+  useEffect(() => {
+    if (joined) return;
+    const code = roomCode.trim();
+    if (!code) return;
+    // if selected slot isn't even active, pick first open
+    const active = previewActiveSlots;
+    if (!active.includes(teamSlot)) {
+      const firstOpen = active.find((s) => !previewSlotStatus(s));
+      setTeamSlot(firstOpen || active[0]);
+      return;
+    }
+    // if current selection is taken, auto move to first open
+    const cur = previewSlotStatus(teamSlot);
+    if (cur && cur.claimedBy && cur.claimedBy !== clientId) {
+      const firstOpen = active.find((s) => !previewSlotStatus(s));
+      if (firstOpen) setTeamSlot(firstOpen);
+    }
+  }, [joined, roomCode, previewRoom, previewTeamCount, teamSlot, clientId, previewActiveSlots]);
+
   // slots + participants
   const participants = useMemo(() => {
     const s = roomData?.slots;
@@ -205,7 +263,7 @@ export default function App() {
   // teams
   const teams = roomData?.teams || activeSlots.map((name) => ({ name, squadIds: [] }));
 
-  // picks (stable fallback for CI)
+  // picks (stable fallback)
   const picks = roomData?.picks ?? EMPTY_PICKS;
 
   const pickLookup = useMemo(() => {
@@ -239,14 +297,63 @@ export default function App() {
     return Math.ceil((clockEndsAt - nowTick) / 1000);
   }, [started, paused, clockEndsAt, nowTick]);
 
+  // My team quick view + needs
+  const myTeam = useMemo(() => teams.find((t) => t.name === teamSlot) || null, [teams, teamSlot]);
+
+  const myCounts = useMemo(() => {
+    const counts = { BAT: 0, BOWL: 0, ALLROUND: 0, WK: 0 };
+    const ids = myTeam?.squadIds || [];
+    for (const id of ids) {
+      const p = playerById.get(String(id)) || playersObj[String(id)];
+      if (!p) continue;
+      if (counts[p.role] !== undefined) counts[p.role] += 1;
+    }
+    return counts;
+  }, [myTeam, playerById, playersObj]);
+
+  const myDeficits = useMemo(() => {
+    return {
+      BAT: (ROLE_LIMITS.BAT ?? 0) - (myCounts.BAT ?? 0),
+      BOWL: (ROLE_LIMITS.BOWL ?? 0) - (myCounts.BOWL ?? 0),
+      ALLROUND: (ROLE_LIMITS.ALLROUND ?? 0) - (myCounts.ALLROUND ?? 0),
+      WK: (ROLE_LIMITS.WK ?? 0) - (myCounts.WK ?? 0)
+    };
+  }, [myCounts]);
+
+  const neededRolesSorted = useMemo(() => {
+    return Object.keys(myDeficits)
+      .map((role) => ({ role, deficit: myDeficits[role] }))
+      .filter((x) => x.deficit > 0)
+      .sort((a, b) => b.deficit - a.deficit);
+  }, [myDeficits]);
+
   const filteredPlayers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return playersArray
+    let list = playersArray
       .filter((p) => !p.drafted)
       .filter((p) => roleFilter === "ALL" || p.role === roleFilter)
-      .filter((p) => (q ? p.name.toLowerCase().includes(q) : true))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [playersArray, search, roleFilter]);
+      .filter((p) => (q ? p.name.toLowerCase().includes(q) : true));
+
+    if (needOnly && iAmInSlot) {
+      // Only show roles you still need (based on limits)
+      list = list.filter((p) => (myDeficits[p.role] ?? 0) > 0);
+    }
+
+    const cmpAZ = (a, b) => a.name.localeCompare(b.name);
+    const cmpRole = (a, b) => (a.role === b.role ? cmpAZ(a, b) : a.role.localeCompare(b.role));
+    const cmpNeed = (a, b) => {
+      const da = myDeficits[a.role] ?? 0;
+      const dbb = myDeficits[b.role] ?? 0;
+      if (da === dbb) return cmpAZ(a, b);
+      return dbb - da; // higher deficit first
+    };
+
+    if (sortMode === "ROLE") list = list.sort(cmpRole);
+    else if (sortMode === "NEED") list = list.sort(cmpNeed);
+    else list = list.sort(cmpAZ);
+
+    return list;
+  }, [playersArray, search, roleFilter, needOnly, sortMode, iAmInSlot, myDeficits]);
 
   function computeTeamCounts(team) {
     const counts = { BAT: 0, BOWL: 0, ALLROUND: 0, WK: 0 };
@@ -258,6 +365,13 @@ export default function App() {
     }
     return { counts, total: squadIds.length };
   }
+
+  // Draft History (most recent first)
+  const history = useMemo(() => {
+    const arr = [...(picks || [])];
+    arr.sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0));
+    return arr.slice(0, 20);
+  }, [picks]);
 
   // ----- room creation -----
   function buildInitialRoom() {
@@ -494,7 +608,7 @@ export default function App() {
         room.picks = [];
         room.settings.started = false;
         room.settings.paused = false;
-        room.settings.draftOrder = order; // keep order as-is (host can reshuffle or start again)
+        room.settings.draftOrder = order;
         room.state = {
           overallPick: 1,
           round: 1,
@@ -641,7 +755,7 @@ export default function App() {
     }
   };
 
-  // host-triggered autopick when timer hits 0
+  // host-triggered autopick when timer hits 0 (balance-first)
   const autopickLockRef = useRef(false);
 
   useEffect(() => {
@@ -684,7 +798,7 @@ export default function App() {
             if (roleCounts[p2.role] !== undefined) roleCounts[p2.role] += 1;
           }
 
-          // deficits vs ideal (ROLE_LIMITS sums to 15, perfect balance target)
+          // deficits vs limits
           const deficits = {
             BAT: (ROLE_LIMITS.BAT ?? 0) - (roleCounts.BAT ?? 0),
             BOWL: (ROLE_LIMITS.BOWL ?? 0) - (roleCounts.BOWL ?? 0),
@@ -692,11 +806,9 @@ export default function App() {
             WK: (ROLE_LIMITS.WK ?? 0) - (roleCounts.WK ?? 0)
           };
 
-          // Available players
           const available = Object.values(room.players || {}).filter((p) => !p.drafted);
           if (available.length === 0) return room;
 
-          // Choose a role that helps balance most: highest deficit first
           const rolePriority = Object.keys(deficits)
             .map((role) => ({ role, deficit: deficits[role] }))
             .filter((x) => x.deficit > 0)
@@ -704,14 +816,13 @@ export default function App() {
 
           let chosen = null;
 
-          // 1) Try: pick a player from the most-needed roles (in order)
+          // 1) Pick from most-needed role first (alphabetical within role; add rank later if you want)
           for (const rp of rolePriority) {
             const role = rp.role;
             const candidates = available
               .filter((p) => p.role === role)
               .sort((a, b) => a.name.localeCompare(b.name));
             if (candidates.length > 0) {
-              // If you add p.rank later, swap this to sort by rank/points instead of name.
               chosen = candidates[0];
               break;
             }
@@ -728,12 +839,10 @@ export default function App() {
           const secs = room.settings.timerSeconds ?? 60;
 
           if (!chosen) {
-            // no valid fits role limits; just reset timer to avoid deadlock
             room.state.clockEndsAt = Date.now() + secs * 1000;
             return room;
           }
 
-          // apply pick
           const pid = String(chosen.id);
           room.players[pid] = { ...chosen, drafted: true, owner: teamName };
           room.teams[tIdx] = { ...team, squadIds: [...squadIds, chosen.id] };
@@ -771,8 +880,15 @@ export default function App() {
     doAuto();
   }, [joined, roomPath, roomData, isHost, started, paused, allowAutoPick, secondsLeft]);
 
-  // ---- JOIN SCREEN ----
+  // ---- JOIN SCREEN (upgraded) ----
   if (!joined) {
+    const code = roomCode.trim();
+    const active = previewActiveSlots;
+    const selectedTaken =
+      previewSlotStatus(teamSlot) &&
+      previewSlotStatus(teamSlot).claimedBy &&
+      previewSlotStatus(teamSlot).claimedBy !== clientId;
+
     return (
       <div className="App">
         <header>
@@ -781,7 +897,7 @@ export default function App() {
         </header>
 
         <div className="container" style={{ display: "block" }}>
-          <div className="player-list" style={{ maxWidth: 780, margin: "0 auto" }}>
+          <div className="player-list" style={{ maxWidth: 820, margin: "0 auto" }}>
             <h2>Join / Create</h2>
 
             <label style={{ display: "block", marginBottom: 6 }}>Room Code</label>
@@ -800,18 +916,44 @@ export default function App() {
               placeholder="e.g. Saayuj"
             />
 
-            <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>
-              Choose Team Slot
-            </label>
-            <select className="search-box" value={teamSlot} onChange={(e) => setTeamSlot(e.target.value)}>
-              {TEAM_SLOTS.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+            <div style={{ marginTop: 14 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                <h3 style={{ margin: 0 }}>Pick a slot</h3>
+                <div style={{ opacity: 0.8 }}>
+                  Active slots: <b>{code ? previewTeamCount : 6}</b>
+                </div>
+              </div>
 
-            <button style={{ marginTop: 12 }} onClick={joinRoom}>
+              <div className="slot-grid" style={{ marginTop: 10 }}>
+                {active.map((s) => {
+                  const info = previewSlotStatus(s);
+                  const taken = !!info?.claimedBy && info.claimedBy !== clientId;
+                  const isSelected = teamSlot === s;
+                  return (
+                    <button
+                      key={s}
+                      className={`slot-btn ${isSelected ? "selected" : ""}`}
+                      onClick={() => setTeamSlot(s)}
+                      disabled={taken}
+                      title={taken ? `Taken by ${info?.name || "someone"}` : "Open"}
+                    >
+                      <div style={{ fontWeight: 700 }}>{previewSlotLabel(s)}</div>
+                      <div style={{ fontSize: 12, opacity: 0.85 }}>
+                        {taken ? `Taken (${info?.name || "?"})` : "Open"}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedTaken ? (
+                <div style={{ marginTop: 10, color: "#c0392b" }}>
+                  That slot is taken. Pick an open slot.
+                </div>
+              ) : null}
+            </div>
+
+            <button style={{ marginTop: 14 }} onClick={joinRoom}>
               Join Room
             </button>
 
@@ -822,64 +964,90 @@ export default function App() {
     );
   }
 
+  // --- UI booleans ---
+  const isMyTurn = started && !paused && iAmInSlot && teamSlot === expectedTeam;
+
+  const toggleTeamCollapse = (slotId) => {
+    setCollapsedTeams((prev) => ({ ...prev, [slotId]: !prev[slotId] }));
+  };
+
+  const isTeamCollapsed = (slotId) => {
+    // default collapsed on mobile for all teams
+    const defaultCollapsed = isMobileNow();
+    return collapsedTeams[slotId] ?? defaultCollapsed;
+  };
+
   // ---- DRAFT ROOM ----
   return (
     <div className="App">
       <header>
         <h1>Fantasy IPL Draft Room</h1>
 
-        <div style={{ marginTop: 6 }}>
-          Room: <b>{roomCode.trim()}</b> • You: <b>{displayName || "?"}</b> • Slot:{" "}
-          <b>{slotLabel(teamSlot)}</b> {iAmInSlot ? " (claimed)" : " (not claimed by you)"}
-        </div>
+        {/* 1) Sticky bar: on the clock + big clarity */}
+        <div className={`sticky-bar ${isMyTurn ? "myturn" : ""}`}>
+          <div className="sticky-row">
+            <div>
+              On the clock: <b>{slotLabel(expectedTeam)}</b>
+              {started ? (paused ? <span className="pill muted">Paused</span> : null) : <span className="pill muted">Not started</span>}
+              {isMyTurn ? <span className="pill">Your turn</span> : null}
+            </div>
 
-        <div style={{ marginTop: 6 }}>
-          Status:{" "}
-          <b style={{ color: started ? "#2ecc71" : "#e74c3c" }}>
-            {started ? (paused ? "PAUSED" : "LIVE") : "NOT STARTED"}
-          </b>
-          {" • "}
-          On the clock: <b>{slotLabel(expectedTeam)}</b>
-          {" • "}
-          Round <b>{round}</b> Pick <b>{pickInRound}</b> (Overall <b>{overallPick}</b>)
-          {" • "}
-          Timer:{" "}
-          <b>
-            {started
-              ? paused
-                ? "Paused"
-                : secondsLeft === null
-                ? "-"
-                : secondsLeft <= 0
-                ? "0"
-                : secondsLeft
-              : "-"}
-          </b>
-        </div>
+            <div>
+              Timer:{" "}
+              <b>
+                {started
+                  ? paused
+                    ? "Paused"
+                    : secondsLeft === null
+                    ? "-"
+                    : secondsLeft <= 0
+                    ? "0"
+                    : secondsLeft
+                  : "-"}
+              </b>
+            </div>
+          </div>
 
-        <div style={{ marginTop: 8 }}>
-          <b>Draft order:</b>{" "}
-          {draftOrder.map((s, i) => (
-            <span key={s} style={{ marginRight: 10 }}>
-              {i + 1}. <b>{slotLabel(s)}</b>
+          <div className="sticky-row small">
+            <span>
+              Room: <b>{roomCode.trim()}</b>
             </span>
-          ))}
+            <span>
+              You: <b>{displayName || "?"}</b>
+            </span>
+            <span>
+              Slot: <b>{slotLabel(teamSlot)}</b> {iAmInSlot ? "(claimed)" : "(not claimed by you)"}
+            </span>
+            <span>
+              Round <b>{round}</b> Pick <b>{pickInRound}</b> (Overall <b>{overallPick}</b>)
+            </span>
+          </div>
         </div>
 
-        <div style={{ marginTop: 8 }}>
-          <b>Slots:</b>{" "}
-          {activeSlots.map((s) => {
-            const info = (roomData?.slots && roomData.slots[s]) || null;
-            const label = info ? `${info.name}${info.ready ? " (ready)" : ""}` : "Open";
-            return (
-              <span key={s} style={{ marginRight: 10 }}>
-                {slotLabel(s)}: <b>{label}</b>
-              </span>
-            );
-          })}
+        {/* 4) My Team quick view */}
+        <div className="myteam-bar">
+          <div className="myteam-left">
+            <b>My Team:</b> {slotLabel(teamSlot)}{" "}
+            <span style={{ opacity: 0.8 }}>
+              ({(myTeam?.squadIds?.length ?? 0)}/{MAX_SQUAD})
+            </span>
+          </div>
+          <div className="myteam-right">
+            <span>BAT {myCounts.BAT}/{ROLE_LIMITS.BAT}</span>
+            <span>BOWL {myCounts.BOWL}/{ROLE_LIMITS.BOWL}</span>
+            <span>ALLROUND {myCounts.ALLROUND}/{ROLE_LIMITS.ALLROUND}</span>
+            <span>WK {myCounts.WK}/{ROLE_LIMITS.WK}</span>
+            <span className="needs">
+              Need:{" "}
+              {neededRolesSorted.length
+                ? neededRolesSorted.map((x) => `${x.role}(${x.deficit})`).join(", ")
+                : "Balanced"}
+            </span>
+          </div>
         </div>
 
-        <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
+        {/* Slots + ready */}
+        <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", justifyContent: "center" }}>
           <button onClick={toggleReady} disabled={!iAmInSlot}>
             {slotInfo?.ready ? "Unready" : "Ready Up"}
           </button>
@@ -957,8 +1125,32 @@ export default function App() {
 
       <div className="container">
         {/* Available Players */}
-        <div className="player-list">
-          <h2>Available Players ({filteredPlayers.length})</h2>
+        <div className={`player-list ${isMyTurn ? "myturn-panel" : ""}`}>
+          <div className="panel-head">
+            <h2 style={{ margin: 0 }}>Available Players ({filteredPlayers.length})</h2>
+
+            {/* 5) Better filters */}
+            <div className="filter-row">
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={needOnly}
+                  onChange={(e) => setNeedOnly(e.target.checked)}
+                  disabled={!iAmInSlot}
+                />
+                <span>Only roles I need</span>
+              </label>
+
+              <label className="sort">
+                Sort:
+                <select value={sortMode} onChange={(e) => setSortMode(e.target.value)}>
+                  <option value="AZ">A–Z</option>
+                  <option value="ROLE">Role</option>
+                  <option value="NEED">Need</option>
+                </select>
+              </label>
+            </div>
+          </div>
 
           <input
             type="text"
@@ -981,16 +1173,27 @@ export default function App() {
           </div>
 
           {filteredPlayers.map((p) => {
-            const isMyTurn = started && !paused && iAmInSlot && teamSlot === expectedTeam;
+            const canDraft = isMyTurn;
             return (
-              <div key={p.id} className="player-card" onClick={() => {}} style={{ cursor: "default" }}>
+              <div
+                key={p.id}
+                className={`player-card ${canDraft ? "clickable" : ""}`}
+                // 2) One-click draft: tap the card (only when it's your turn)
+                onClick={() => {
+                  if (canDraft) draftPlayer(p.id);
+                }}
+                style={{ cursor: canDraft ? "pointer" : "default" }}
+              >
                 <span>
                   {p.name} <span className={`role-badge ${p.role}`}>{p.role}</span>
                 </span>
                 <button
-                  disabled={!isMyTurn}
-                  onClick={() => draftPlayer(p.id)}
-                  style={!isMyTurn ? { opacity: 0.6, cursor: "not-allowed" } : null}
+                  disabled={!canDraft}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    draftPlayer(p.id);
+                  }}
+                  style={!canDraft ? { opacity: 0.6, cursor: "not-allowed" } : null}
                 >
                   Draft
                 </button>
@@ -999,8 +1202,43 @@ export default function App() {
           })}
         </div>
 
-        {/* Draft Board + Teams */}
+        {/* Right side: Draft History + Draft Board + Teams */}
         <div className="teams">
+          {/* 7) Draft History panel */}
+          <div className="team-card" style={{ marginBottom: 14 }}>
+            <div className="card-head">
+              <h3 style={{ margin: 0 }}>Draft History</h3>
+              <button className="mini" onClick={() => setHistoryOpen((v) => !v)}>
+                {historyOpen ? "Hide" : "Show"}
+              </button>
+            </div>
+
+            {historyOpen ? (
+              <div className="history">
+                {history.length === 0 ? (
+                  <div style={{ opacity: 0.7 }}>No picks yet.</div>
+                ) : (
+                  history.map((pk) => {
+                    const pl = playersObj[String(pk.playerId)];
+                    const teamName = slotLabel(pk.team);
+                    return (
+                      <div key={`${pk.ts}-${pk.team}-${pk.playerId}`} className="history-row">
+                        <span className="history-left">
+                          <b>#{pk.overall}</b> {teamName}
+                        </span>
+                        <span className="history-right">
+                          {pl ? pl.name : `#${pk.playerId}`}
+                          {pk.auto ? <span className="pill muted">AUTO</span> : null}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            ) : null}
+          </div>
+
+          {/* Draft Board */}
           <div className="team-card" style={{ marginBottom: 14 }}>
             <h3>Draft Board</h3>
             <div style={{ overflowX: "auto" }}>
@@ -1044,27 +1282,42 @@ export default function App() {
             </div>
           </div>
 
+          {/* 3) Collapsible team cards */}
           {teams.map((team) => {
             const { counts, total } = computeTeamCounts(team);
             const isOnClock = team.name === expectedTeam;
+            const collapsed = isTeamCollapsed(team.name);
+
             return (
               <div key={team.name} className={`team-card ${isOnClock ? "current-turn" : ""}`}>
-                <h3>
-                  {slotLabel(team.name)} ({total}/{MAX_SQUAD}) {isOnClock ? " (on clock)" : ""}
-                </h3>
-                <p>
+                <div className="card-head">
+                  <h3 style={{ margin: 0 }}>
+                    {slotLabel(team.name)} ({total}/{MAX_SQUAD}) {isOnClock ? "(on clock)" : ""}
+                  </h3>
+                  <button className="mini" onClick={() => toggleTeamCollapse(team.name)}>
+                    {collapsed ? "Expand" : "Collapse"}
+                  </button>
+                </div>
+
+                <p style={{ marginTop: 8 }}>
                   BAT: {counts.BAT}/{ROLE_LIMITS.BAT} | BOWL: {counts.BOWL}/{ROLE_LIMITS.BOWL} | ALLROUND:{" "}
                   {counts.ALLROUND}/{ROLE_LIMITS.ALLROUND} | WK: {counts.WK}/{ROLE_LIMITS.WK}
                 </p>
 
-                {(team.squadIds || []).map((id) => {
-                  const pl = playerById.get(String(id)) || playersObj[String(id)];
-                  return (
-                    <div key={`${team.name}-${id}`} className="player-card drafted">
-                      {pl ? `${pl.name} (${pl.role})` : `Player ${id}`}
-                    </div>
-                  );
-                })}
+                {!collapsed ? (
+                  (team.squadIds || []).map((id) => {
+                    const pl = playerById.get(String(id)) || playersObj[String(id)];
+                    return (
+                      <div key={`${team.name}-${id}`} className="player-card drafted">
+                        {pl ? `${pl.name} (${pl.role})` : `Player ${id}`}
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div style={{ opacity: 0.75, fontSize: 13 }}>
+                    Tap expand to view roster.
+                  </div>
+                )}
               </div>
             );
           })}
