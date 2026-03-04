@@ -296,6 +296,16 @@ button.mini:hover {
   display: inline-block;
 }
 
+.draft-ticker {
+  background: #111;
+  color: white;
+  padding: 8px 14px;
+  font-weight: 700;
+  text-align: center;
+  border-radius: 8px;
+  margin-top: 8px;
+}
+
 /* ---------- Mobile responsiveness (desktop unchanged) ---------- */
 @media (max-width: 900px) {
   .slot-grid {

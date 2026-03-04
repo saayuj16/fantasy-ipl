@@ -14,6 +14,21 @@ import {
   updateProfile
 } from "firebase/auth";
 
+useEffect(() => {
+  const path = window.location.pathname;
+
+  if (path.startsWith("/join/")) {
+    const code = path.split("/join/")[1]?.toUpperCase();
+
+    if (code) {
+      setLeagueCodeInput(code);
+      setActiveLeagueCode(code);
+      setRoomCode(code);
+      setScreen("draft");
+    }
+  }
+}, []);
+
 const ROLE_LIMITS = { BAT: 5, BOWL: 5, ALLROUND: 3, WK: 2 };
 const MAX_SQUAD = 15;
 
@@ -113,6 +128,7 @@ export default function App() {
   // ---------- AUTH ----------
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [showEmailLogin, setShowEmailLogin] = useState(false);
 
   // auth form
   const [authMode, setAuthMode] = useState("login"); // login | signup
@@ -662,6 +678,7 @@ export default function App() {
     arr.sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0));
     return arr.slice(0, 20);
   }, [picks]);
+  const latestPick = history.length > 0 ? history[0] : null;
 
   // ----- actions -----
   const joinRoom = async () => {
@@ -1167,107 +1184,81 @@ export default function App() {
   }, [joined, roomPath, roomData, isHost, started, paused, allowAutoPick, secondsLeft]);
 
   // ---------- AUTH SCREEN ----------
-  if (authLoading) {
-    return (
-      <div className="App">
-        <header>
-          <h1>Fantasy IPL</h1>
-          <p>Loading...</p>
-        </header>
-      </div>
-    );
-  }
+<div className="player-list" style={{ maxWidth: 520, margin: "0 auto" }}>
 
-  if (!user) {
-    return (
-      <div className="App">
-        <header>
-          <h1>Fantasy IPL</h1>
-          <p>Create an account or log in to create/join leagues.</p>
-        </header>
+  <button className="google-btn" onClick={loginWithGoogle}>
+    Continue with Google
+  </button>
 
-        <div className="container" style={{ display: "block" }}>
-          <div className="player-list" style={{ maxWidth: 520, margin: "0 auto" }}>
-            <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-              <button
-                className={authMode === "login" ? "active" : ""}
-                onClick={() => setAuthMode("login")}
-              >
-                Login
-              </button>
-              <button
-                className={authMode === "signup" ? "active" : ""}
-                onClick={() => setAuthMode("signup")}
-              >
-                Sign Up
-              </button>
-            </div>
+  {!showEmailLogin && (
+    <button
+      style={{ marginTop: 10 }}
+      onClick={() => setShowEmailLogin(true)}
+    >
+      Continue with Email
+    </button>
+  )}
 
-            {authMode === "signup" ? (
-              <>
-                <label style={{ display: "block", marginBottom: 6 }}>Display Name</label>
-                <input
-                  className="search-box"
-                  value={profileName}
-                  onChange={(e) => setProfileName(e.target.value)}
-                  placeholder="e.g. Saayuj"
-                />
-              </>
-            ) : null}
+  {showEmailLogin && (
+    <>
+      <div style={{ marginTop: 16 }}>
 
-            <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>Email</label>
-            <input
-              className="search-box"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-            />
+        <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+          <button
+            className={authMode === "login" ? "active" : ""}
+            onClick={() => setAuthMode("login")}
+          >
+            Login
+          </button>
 
-            <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>Password</label>
-            <input
-              className="search-box"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-            />
-
-            <button style={{ marginTop: 14 }} onClick={authMode === "signup" ? createAccount : login}>
-              {authMode === "signup" ? "Create Account" : "Login"}
-            </button>
-            <button className="google-btn" onClick={loginWithGoogle}>
-  <svg className="google-icon" viewBox="0 0 48 48" aria-hidden="true">
-    <path
-      d="M44.5 20H24v8.5h11.7C34.6 34.1 30 37.5 24 37.5c-7.2 0-13-5.8-13-13s5.8-13 13-13c3.1 0 5.7 1.1 7.8 2.9l5.8-5.8C34.4 5.4 29.5 3.5 24 3.5 12.1 3.5 2.5 13.1 2.5 25S12.1 46.5 24 46.5c11.6 0 21-8.4 21-21 0-1.4-.2-2.5-.5-3.5z"
-      fill="#FFC107"
-    />
-    <path
-      d="M6.6 14.7l6.8 5C15.2 15.6 19.2 12.5 24 12.5c3.1 0 5.7 1.1 7.8 2.9l5.8-5.8C34.4 5.4 29.5 3.5 24 3.5c-8.3 0-15.5 4.7-19.4 11.2z"
-      fill="#FF3D00"
-    />
-    <path
-      d="M24 46.5c5.4 0 10.4-1.8 14.2-5l-6.6-5.4c-1.9 1.3-4.4 2.1-7.6 2.1-6 0-10.6-3.4-12.7-8.2l-6.9 5.3C8.3 41.8 15.5 46.5 24 46.5z"
-      fill="#4CAF50"
-    />
-    <path
-      d="M44.5 20H24v8.5h11.7c-1 2.9-3 5.3-5.6 6.9l6.6 5.4c3.8-3.5 6.3-8.7 6.3-15.8 0-1.4-.2-2.5-.5-3.5z"
-      fill="#1976D2"
-    />
-  </svg>
-  Continue with Google
-</button>
-<div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 10, opacity: 0.7 }}>
-  <div style={{ flex: 1, height: 1, background: "#e6e6e6" }} />
-  <span style={{ fontSize: 12 }}>or</span>
-  <div style={{ flex: 1, height: 1, background: "#e6e6e6" }} />
-</div>
-
-            {authStatus ? <p style={{ marginTop: 10 }}>{authStatus}</p> : null}
-          </div>
+          <button
+            className={authMode === "signup" ? "active" : ""}
+            onClick={() => setAuthMode("signup")}
+          >
+            Sign Up
+          </button>
         </div>
+
+        {authMode === "signup" && (
+          <>
+            <label>Display Name</label>
+            <input
+              className="search-box"
+              value={profileName}
+              onChange={(e) => setProfileName(e.target.value)}
+            />
+          </>
+        )}
+
+        <label>Email</label>
+        <input
+          className="search-box"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+
+        <label>Password</label>
+        <input
+          className="search-box"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+
+        <button
+          style={{ marginTop: 14 }}
+          onClick={authMode === "signup" ? createAccount : login}
+        >
+          {authMode === "signup" ? "Create Account" : "Login"}
+        </button>
+
       </div>
-    );
-  }
+    </>
+  )}
+
+  {authStatus && <p style={{ marginTop: 10 }}>{authStatus}</p>}
+
+</div>
 
   // ---------- LEAGUES SCREEN ----------
   if (screen === "leagues") {
@@ -1329,6 +1320,30 @@ export default function App() {
                 <button style={{ marginTop: 12 }} onClick={createLeague}>
                   Create League
                 </button>
+
+                {activeLeagueCode ? (
+  <div style={{ marginTop: 10 }}>
+    League code: <b>{activeLeagueCode}</b>
+
+    <div style={{ marginTop: 6 }}>
+      Invite link:
+      <div style={{ fontSize: 13 }}>
+        {window.location.origin}/join/{activeLeagueCode}
+      </div>
+    </div>
+
+    <button
+      className="mini"
+      onClick={() =>
+        navigator.clipboard.writeText(
+          `${window.location.origin}/join/${activeLeagueCode}`
+        )
+      }
+    >
+      Copy Invite Link
+    </button>
+  </div>
+) : null}
 
                 {activeLeagueCode ? (
                   <div style={{ marginTop: 10 }}>
@@ -1535,6 +1550,7 @@ export default function App() {
               {started ? (paused ? <span className="pill muted">Paused</span> : null) : <span className="pill muted">Not started</span>}
               {isMyTurn ? <span className="pill">Your turn</span> : null}
             </div>
+            
 
             <div>
               Timer:{" "}
@@ -1658,6 +1674,12 @@ export default function App() {
           </div>
         )}
       </header>
+      {latestPick && (
+  <div className="draft-ticker">
+    {slotLabel(latestPick.team)} drafted{" "}
+    {playersObj[String(latestPick.playerId)]?.name || "Player"}
+  </div>
+)}
 
       <div className="container">
         <div className={`player-list ${isMyTurn ? "myturn-panel" : ""}`}>
