@@ -188,7 +188,7 @@ export default function App() {
   const [tab, setTab] = useState("draft"); // draft | season
   const [seasonStatus, setSeasonStatus] = useState("");
   const [seasonWeek, setSeasonWeek] = useState(1);
-  const [seasonSelectedId, setSeasonSelectedId] = useState(null);
+  const [seasonMoveId, setSeasonMoveId] = useState(null);
 
   // local player template object for initial room
   const initialPlayersObj = useMemo(() => {
@@ -1292,7 +1292,7 @@ export default function App() {
         return { ...cur, startersBySlot, starters: startersArr, bench: nextBench };
       });
 
-      setSeasonSelectedId(null);
+      setSeasonMoveId(null);
       showSavedToast("Saved.");
     } catch (e) {
       console.error(e);
@@ -1323,12 +1323,145 @@ export default function App() {
         return { ...cur, startersBySlot, starters: startersArr, bench: nextBench };
       });
 
-      setSeasonSelectedId(null);
+      setSeasonMoveId(null);
       showSavedToast("Saved.");
     } catch (e) {
       console.error(e);
       setSeasonStatus("Lineup update failed.");
     }
+
+  const moveToStarterSlot = async (playerId, toSlotId) => {
+    const code = (activeLeagueCode || "").trim().toUpperCase();
+    if (!code) return;
+    if (!canEditMyLineup) return setSeasonStatus("You don’t own this team slot in season.");
+    const w = seasonWeek;
+    setSeasonStatus("");
+
+    try {
+      await runTransaction(ref(db, `leagues/${code}/season/lineups/${w}/${mySeasonTeamSlot}`), (cur) => {
+        if (cur?.locked) return cur;
+
+        const { startersBySlot, bench } = normalizeLineup(cur);
+        const pid = String(playerId);
+
+        const role = roleOf(pid);
+        const slot = STARTING_XI_SLOTS.find((s) => s.id === toSlotId);
+        if (!slot || !role || !slot.accepts.includes(role)) return cur;
+
+        const fromSlot = findPlayerSlot(pid, startersBySlot);
+
+        // Remove from bench if needed
+        let nextBench = bench.filter((x) => String(x) !== pid);
+
+        const destOcc = startersBySlot[toSlotId];
+
+        if (fromSlot) {
+          if (fromSlot === toSlotId) return cur;
+
+          if (destOcc) {
+            // starter-to-starter swap ONLY if dest occupant fits the fromSlot
+            const dor = roleOf(destOcc);
+            const fromSlotDef = STARTING_XI_SLOTS.find((s) => s.id === fromSlot);
+            if (!fromSlotDef || !dor || !fromSlotDef.accepts.includes(dor)) return cur;
+
+            startersBySlot[toSlotId] = Number.isFinite(Number(pid)) ? Number(pid) : playerId;
+            startersBySlot[fromSlot] = destOcc;
+          } else {
+            startersBySlot[toSlotId] = Number.isFinite(Number(pid)) ? Number(pid) : playerId;
+            startersBySlot[fromSlot] = null;
+          }
+        } else {
+          // from bench -> place into slot, swap dest occupant to bench
+          if (destOcc) nextBench = nextBench.concat([destOcc]);
+          startersBySlot[toSlotId] = Number.isFinite(Number(pid)) ? Number(pid) : playerId;
+        }
+
+        const startersArr = STARTING_XI_SLOTS.map((s) => startersBySlot[s.id]).filter(Boolean);
+        return { ...cur, startersBySlot, starters: startersArr, bench: nextBench, lastSavedAt: Date.now() };
+      });
+
+      setSeasonMoveId(null);
+      showSavedToast("Saved.");
+    } catch (e) {
+      console.error(e);
+      setSeasonStatus("Lineup update failed.");
+    }
+  };
+
+  const moveToBenchOnly = async (playerId) => {
+    const code = (activeLeagueCode || "").trim().toUpperCase();
+    if (!code) return;
+    if (!canEditMyLineup) return setSeasonStatus("You don’t own this team slot in season.");
+    const w = seasonWeek;
+    setSeasonStatus("");
+
+    try {
+      await runTransaction(ref(db, `leagues/${code}/season/lineups/${w}/${mySeasonTeamSlot}`), (cur) => {
+        if (cur?.locked) return cur;
+        const { startersBySlot, bench } = normalizeLineup(cur);
+        const pid = String(playerId);
+
+        const fromSlot = findPlayerSlot(pid, startersBySlot);
+        if (!fromSlot) return cur;
+
+        startersBySlot[fromSlot] = null;
+        const nextBench = bench.map(String).includes(pid) ? bench : [...bench, playerId];
+        const startersArr = STARTING_XI_SLOTS.map((s) => startersBySlot[s.id]).filter(Boolean);
+
+        return { ...cur, startersBySlot, starters: startersArr, bench: nextBench, lastSavedAt: Date.now() };
+      });
+
+      setSeasonMoveId(null);
+      showSavedToast("Saved.");
+    } catch (e) {
+      console.error(e);
+      setSeasonStatus("Lineup update failed.");
+    }
+  };
+
+  const swapWithBench = async (starterPlayerId, benchPlayerId) => {
+    const code = (activeLeagueCode || "").trim().toUpperCase();
+    if (!code) return;
+    if (!canEditMyLineup) return setSeasonStatus("You don’t own this team slot in season.");
+    const w = seasonWeek;
+    setSeasonStatus("");
+
+    try {
+      await runTransaction(ref(db, `leagues/${code}/season/lineups/${w}/${mySeasonTeamSlot}`), (cur) => {
+        if (cur?.locked) return cur;
+
+        const { startersBySlot, bench } = normalizeLineup(cur);
+        const sid = String(starterPlayerId);
+        const bid = String(benchPlayerId);
+
+        const fromSlot = findPlayerSlot(sid, startersBySlot);
+        if (!fromSlot) return cur;
+
+        // bench player must fit the starter's slot
+        const dor = roleOf(bid);
+        const fromSlotDef = STARTING_XI_SLOTS.find((s) => s.id === fromSlot);
+        if (!fromSlotDef || !dor || !fromSlotDef.accepts.includes(dor)) return cur;
+
+        // bench must contain the bench player
+        if (!bench.map(String).includes(bid)) return cur;
+
+        // perform swap
+        startersBySlot[fromSlot] = Number.isFinite(Number(bid)) ? Number(bid) : benchPlayerId;
+
+        let nextBench = bench.filter((x) => String(x) !== bid);
+        nextBench = nextBench.map(String).includes(sid) ? nextBench : [...nextBench, starterPlayerId];
+
+        const startersArr = STARTING_XI_SLOTS.map((s) => startersBySlot[s.id]).filter(Boolean);
+        return { ...cur, startersBySlot, starters: startersArr, bench: nextBench, lastSavedAt: Date.now() };
+      });
+
+      setSeasonMoveId(null);
+      showSavedToast("Saved.");
+    } catch (e) {
+      console.error(e);
+      setSeasonStatus("Swap failed.");
+    }
+  };
   };
 
   
@@ -1400,7 +1533,7 @@ export default function App() {
         // allow unlock (no deadline yet)
         return { ...(cur || {}), locked: !locked, lockedAt: !locked ? Date.now() : 0 };
       });
-      setSeasonSelectedId(null);
+      setSeasonMoveId(null);
       showSavedToast("Updated.");
     } catch (e) {
       console.error(e);
@@ -1465,7 +1598,7 @@ export default function App() {
         return { ...(cur || {}), startersBySlot, starters: startersArr, bench, lastSavedAt: Date.now() };
       });
 
-      setSeasonSelectedId(null);
+      setSeasonMoveId(null);
       showSavedToast("Auto-filled lineup.");
     } catch (e) {
       console.error(e);
@@ -2078,7 +2211,7 @@ export default function App() {
                             {STARTING_XI_SLOTS.map((slot) => {
                               const pid = startersBySlot?.[slot.id];
                               const p = pid ? getRosterPlayer(pid) : null;
-                              const selectedIsThis = seasonSelectedId && String(seasonSelectedId) === String(pid);
+                              const selectedIsThis = seasonMoveId && String(seasonMoveId) === String(pid);
 
                               return (
                                 <div key={slot.id} style={rowStyle(false)}>
@@ -2092,32 +2225,111 @@ export default function App() {
                                       background: selectedIsThis ? "rgba(46,108,255,0.05)" : "transparent",
                                       cursor: canEditMyLineup && !myLineup?.locked && p ? "pointer" : "default"
                                     }}
-                                    onClick={() => p && canEditMyLineup && !myLineup?.locked && setSeasonSelectedId(String(p.id))}
+                                    onClick={() => p && canEditMyLineup && !myLineup?.locked && setSeasonMoveId(String(p.id))}
                                     title={p ? "Click to select" : ""}
                                   >
                                     {p ? playerLine(p) : <span style={{ color: "rgba(0,0,0,0.45)" }}>Empty</span>}
                                   </div>
 
-                                  <button
-                                    style={pillBtn(!p || !canEditMyLineup || !!myLineup?.locked)}
-                                    disabled={!p || !canEditMyLineup || !!myLineup?.locked}
-                                    onClick={() => p && setSeasonSelectedId(String(p.id))}
-                                  >
-                                    MOVE
-                                  </button>
+                                  {(() => {
+                                    const moving = !!seasonMoveId;
+                                    const sid = seasonMoveId ? String(seasonMoveId) : "";
+                                    const role = sid ? roleOf(sid) : null;
+                                    const fromSlot = sid ? findPlayerSlot(sid, startersBySlot) : null;
+
+                                    const thisPid = pid ? String(pid) : "";
+                                    const isThisMoving = moving && thisPid && thisPid === sid;
+
+                                    // Can place moving player into this slot?
+                                    let canHere = false;
+                                    if (moving && role && slot.accepts.includes(role)) {
+                                      if (!pid) {
+                                        // empty slot always ok
+                                        canHere = true;
+                                      } else if (!fromSlot) {
+                                        // moving from bench: can swap occupant to bench
+                                        canHere = true;
+                                      } else {
+                                        // moving from another starter slot: only if occupant fits fromSlot
+                                        const occRole = roleOf(thisPid);
+                                        const fromDef = STARTING_XI_SLOTS.find((s) => s.id === fromSlot);
+                                        canHere = !!fromDef && !!occRole && fromDef.accepts.includes(occRole);
+                                      }
+                                    }
+
+                                    if (!moving) {
+                                      return (
+                                        <button
+                                          style={pillBtn(!p || !canEditMyLineup || !!myLineup?.locked)}
+                                          disabled={!p || !canEditMyLineup || !!myLineup?.locked}
+                                          onClick={() => p && setSeasonMoveId(String(p.id))}
+                                        >
+                                          MOVE
+                                        </button>
+                                      );
+                                    }
+
+                                    if (isThisMoving) {
+                                      return (
+                                        <button
+                                          style={pillBtn(false)}
+                                          onClick={() => setSeasonMoveId(null)}
+                                          title="Cancel move"
+                                        >
+                                          CANCEL
+                                        </button>
+                                      );
+                                    }
+
+                                    return (
+                                      <button
+                                        style={pillBtn(!canHere || !canEditMyLineup || !!myLineup?.locked)}
+                                        disabled={!canHere || !canEditMyLineup || !!myLineup?.locked}
+                                        onClick={() => canHere && moveToStarterSlot(sid, slot.id)}
+                                      >
+                                        HERE
+                                      </button>
+                                    );
+                                  })()}
                                 </div>
                               );
                             })}
 
                             {/* BENCH section label */}
-                            <div style={{ padding: "8px 12px", fontWeight: 900, fontSize: 12, color: "rgba(0,0,0,0.65)" }}>
-                              BENCH
+                            <div style={{ padding: "8px 12px", fontWeight: 900, fontSize: 12, color: "rgba(0,0,0,0.65)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                              <span>BENCH</span>
+                              {(() => {
+                                const moving = !!seasonMoveId;
+                                const sid = seasonMoveId ? String(seasonMoveId) : "";
+                                const fromSlot = sid ? findPlayerSlot(sid, startersBySlot) : null;
+                                if (!moving || !fromSlot) return null;
+                                return (
+                                  <button
+                                    style={{
+                                      padding: "6px 14px",
+                                      borderRadius: 999,
+                                      border: "1px solid #2e6cff",
+                                      background: "#fff",
+                                      color: "#2e6cff",
+                                      fontWeight: 900,
+                                      fontSize: 12,
+                                      cursor: canEditMyLineup && !myLineup?.locked ? "pointer" : "not-allowed",
+                                      opacity: canEditMyLineup && !myLineup?.locked ? 1 : 0.55
+                                    }}
+                                    disabled={!canEditMyLineup || !!myLineup?.locked}
+                                    onClick={() => moveToBenchOnly(sid)}
+                                    title="Move selected starter to bench"
+                                  >
+                                    HERE
+                                  </button>
+                                );
+                              })()}
                             </div>
 
                             {bench.length ? (
                               bench.map((id) => {
                                 const p = getRosterPlayer(id);
-                                const selected = seasonSelectedId && String(seasonSelectedId) === String(id);
+                                const selected = seasonMoveId && String(seasonMoveId) === String(id);
                                 return (
                                   <div key={`bn-${id}`} style={rowStyle(false)}>
                                     <div style={{ fontWeight: 900, fontSize: 12, color: "rgba(0,0,0,0.60)" }}>Bench</div>
@@ -2130,19 +2342,64 @@ export default function App() {
                                         background: selected ? "rgba(46,108,255,0.05)" : "transparent",
                                         cursor: canEditMyLineup && !myLineup?.locked ? "pointer" : "default"
                                       }}
-                                      onClick={() => canEditMyLineup && !myLineup?.locked && setSeasonSelectedId(String(id))}
+                                      onClick={() => canEditMyLineup && !myLineup?.locked && setSeasonMoveId(String(id))}
                                       title="Click to select"
                                     >
                                       {p ? playerLine(p) : <span style={{ color: "rgba(0,0,0,0.55)" }}>#{id}</span>}
                                     </div>
 
-                                    <button
-                                      style={pillBtn(!canEditMyLineup || !!myLineup?.locked)}
-                                      disabled={!canEditMyLineup || !!myLineup?.locked}
-                                      onClick={() => setSeasonSelectedId(String(id))}
-                                    >
-                                      MOVE
-                                    </button>
+                                    {(() => {
+                                      const moving = !!seasonMoveId;
+                                      const sid = seasonMoveId ? String(seasonMoveId) : "";
+                                      const fromSlot = sid ? findPlayerSlot(sid, startersBySlot) : null;
+
+                                      const benchId = String(id);
+                                      const isThisMoving = moving && benchId === sid;
+
+                                      if (!moving) {
+                                        return (
+                                          <button
+                                            style={pillBtn(!canEditMyLineup || !!myLineup?.locked)}
+                                            disabled={!canEditMyLineup || !!myLineup?.locked}
+                                            onClick={() => setSeasonMoveId(String(id))}
+                                          >
+                                            MOVE
+                                          </button>
+                                        );
+                                      }
+
+                                      if (isThisMoving) {
+                                        return (
+                                          <button style={pillBtn(false)} onClick={() => setSeasonMoveId(null)}>
+                                            CANCEL
+                                          </button>
+                                        );
+                                      }
+
+                                      // If moving from starters, bench rows act as swap targets INTO the starter's slot.
+                                      if (fromSlot) {
+                                        const benchRole = roleOf(benchId);
+                                        const fromDef = STARTING_XI_SLOTS.find((s) => s.id === fromSlot);
+                                        const canHere = !!fromDef && !!benchRole && fromDef.accepts.includes(benchRole);
+                                        return (
+                                          <button
+                                            style={pillBtn(!canHere || !canEditMyLineup || !!myLineup?.locked)}
+                                            disabled={!canHere || !canEditMyLineup || !!myLineup?.locked}
+                                            onClick={() => canHere && swapWithBench(sid, benchId)}
+                                            title="Swap with this bench player"
+                                          >
+                                            HERE
+                                          </button>
+                                        );
+                                      }
+
+                                      // moving from bench: no special meaning on other bench rows
+                                      return (
+                                        <button style={pillBtn(true)} disabled title="Select a starter slot (HERE) to place">
+                                          --
+                                        </button>
+                                      );
+                                    })()}
                                   </div>
                                 );
                               })
@@ -2153,111 +2410,7 @@ export default function App() {
                         );
                       })()}
                     </div>
-{canEditMyLineup && seasonSelectedId && !myLineup?.locked ? (() => {
-                      const sid = String(seasonSelectedId);
-                      const p = getRosterPlayer(sid);
-                      const role = roleOf(sid);
-
-                      const norm = normalizeLineup(myLineup || {});
-                      const startersBySlot = norm.startersBySlot;
-                      const fromSlot = findPlayerSlot(sid, startersBySlot);
-
-                      const validSlots = STARTING_XI_SLOTS.filter((s) => role && s.accepts.includes(role));
-
-                      const chipStyle = (active) => ({
-                        padding: "8px 10px",
-                        borderRadius: 999,
-                        border: "1px solid rgba(255,255,255,0.14)",
-                        background: active ? "rgba(46,134,222,0.18)" : "rgba(255,255,255,0.06)",
-                        color: "rgba(255,255,255,0.92)",
-                        cursor: "pointer",
-                        fontWeight: 700,
-                        fontSize: 12
-                      });
-
-                      return (
-                        <div
-                          style={{
-                            position: "fixed",
-                            left: "50%",
-                            transform: "translateX(-50%)",
-                            bottom: 14,
-                            width: "min(920px, calc(100vw - 24px))",
-                            background: "rgba(12,14,18,0.98)",
-                            border: "1px solid rgba(255,255,255,0.14)",
-                            borderRadius: 16,
-                            padding: 14,
-                            boxShadow: "0 18px 60px rgba(0,0,0,0.55)",
-                            zIndex: 9999
-                          }}
-                        >
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-                            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                              <div style={{ fontWeight: 900, letterSpacing: 0.2, color: "rgba(255,255,255,0.95)" }}>
-                                {p ? p.name : `#${sid}`}{" "}
-                                <span style={{ opacity: 0.7, fontWeight: 800 }}>{role ? `(${role})` : ""}</span>
-                              </div>
-                              <div style={{ opacity: 0.75, fontSize: 12 }}>
-                                {fromSlot ? `Currently in: ${fromSlot}` : "Selected from bench"}
-                              </div>
-                            </div>
-                            <button className="mini" onClick={() => setSeasonSelectedId(null)}>
-                              Close
-                            </button>
-                          </div>
-
-                          <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                            {validSlots.map((slot) => {
-                              const occ = startersBySlot?.[slot.id];
-                              const occName = occ ? (getRosterPlayer(occ)?.name || `#${occ}`) : "";
-                              const isCurrent = fromSlot === slot.id;
-                              const label = occ ? `${slot.label} (swap)` : slot.label;
-
-                              return (
-                                <button
-                                  key={slot.id}
-                                  style={chipStyle(isCurrent)}
-                                  disabled={isCurrent}
-                                  onClick={() => placeInSlot(sid, slot.id)}
-                                  title={
-                                    isCurrent
-                                      ? "Already here"
-                                      : occ
-                                      ? `Swap with ${occName}`
-                                      : "Place here"
-                                  }
-                                >
-                                  {label}{isCurrent ? " (current)" : ""}
-                                </button>
-                              );
-                            })}
-
-                            {fromSlot ? (
-                              <button
-                                style={{
-                                  padding: "8px 10px",
-                                  borderRadius: 999,
-                                  border: "1px solid rgba(255,80,80,0.35)",
-                                  background: "rgba(255,80,80,0.14)",
-                                  color: "rgba(255,255,255,0.92)",
-                                  cursor: "pointer",
-                                  fontWeight: 800,
-                                  fontSize: 12
-                                }}
-                                onClick={() => sendToBench(sid)}
-                                title="Send selected starter to bench"
-                              >
-                                Send to Bench
-                              </button>
-                            ) : null}
-                          </div>
-
-                          <div style={{ marginTop: 10, opacity: 0.65, fontSize: 12 }}>
-                            Tap a slot to place. If a slot is occupied, it swaps automatically.
-                          </div>
-                        </div>
-                      );
-                    })() : null}
+{/* move overlay removed */}
 <div style={{ marginTop: 14, opacity: 0.85 }}>
                       Next upgrades: add a real deadline (auto-lock) + points scoring + matchup schedule.
                     </div>
