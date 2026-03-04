@@ -1329,6 +1329,7 @@ export default function App() {
       console.error(e);
       setSeasonStatus("Lineup update failed.");
     }
+  };
 
   const moveToStarterSlot = async (playerId, toSlotId) => {
     const code = (activeLeagueCode || "").trim().toUpperCase();
@@ -1461,7 +1462,6 @@ export default function App() {
       console.error(e);
       setSeasonStatus("Swap failed.");
     }
-  };
   };
 
   
