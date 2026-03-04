@@ -1835,6 +1835,49 @@ export default function App() {
             <div className="team-card" style={{ marginBottom: 14 }}>
               <div className="card-head">
                 <h3 style={{ margin: 0 }}>Draft History</h3>
+
+            {/* Draft Board */}
+            <div className="team-card" style={{ marginBottom: 14 }}>
+              <h3>Draft Board</h3>
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 700 }}>
+                  <thead>
+                    <tr>
+                      <th style={{ textAlign: "left", padding: 8, borderBottom: "1px solid #ddd" }}>Round</th>
+                      {draftOrder.map((t) => (
+                        <th key={t} style={{ textAlign: "left", padding: 8, borderBottom: "1px solid #ddd" }}>
+                          {slotLabel(t)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Array.from({ length: MAX_SQUAD }, (_, rIdx) => rIdx + 1).map((rNum) => (
+                      <tr key={rNum}>
+                        <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>
+                          <b>{rNum}</b>
+                        </td>
+                        {draftOrder.map((t) => {
+                          const pick = pickLookup.get(`${rNum}_${t}`);
+                          let label = "-";
+                          if (pick) {
+                            const pl = playersObj[String(pick.playerId)];
+                            label = pl ? pl.name : `#${pick.playerId}`;
+                            if (pick.auto) label += " (AUTO)";
+                          }
+                          return (
+                            <td key={`${rNum}_${t}`} style={{ padding: 8, borderBottom: "1px solid #eee" }}>
+                              {label}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
                 <button className="mini" onClick={() => setHistoryOpen((v) => !v)}>
                   {historyOpen ? "Hide" : "Show"}
                 </button>
@@ -1863,6 +1906,8 @@ export default function App() {
                   )}
                 </div>
               ) : null}
+
+              
             </div>
 
             {teams.map((team) => {
