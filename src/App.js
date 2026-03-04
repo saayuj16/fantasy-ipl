@@ -14,21 +14,6 @@ import {
   updateProfile
 } from "firebase/auth";
 
-useEffect(() => {
-  const path = window.location.pathname;
-
-  if (path.startsWith("/join/")) {
-    const code = path.split("/join/")[1]?.toUpperCase();
-
-    if (code) {
-      setLeagueCodeInput(code);
-      setActiveLeagueCode(code);
-      setRoomCode(code);
-      setScreen("draft");
-    }
-  }
-}, []);
-
 const ROLE_LIMITS = { BAT: 5, BOWL: 5, ALLROUND: 3, WK: 2 };
 const MAX_SQUAD = 15;
 
@@ -473,6 +458,47 @@ export default function App() {
     const t = setInterval(() => setNowTick(Date.now()), 1000);
     return () => clearInterval(t);
   }, [joined]);
+
+  // Handle invite links like /join/L-AB12CD (runs once)
+useEffect(() => {
+  if (typeof window === "undefined") return;
+
+  const path = window.location.pathname || "";
+  if (!path.startsWith("/join/")) return;
+
+  const code = (path.split("/join/")[1] || "").trim().toUpperCase();
+  if (!code) return;
+
+  // Save so it survives login refresh
+  try {
+    localStorage.setItem("fantasy_pending_join_code", code);
+  } catch {}
+
+  setLeagueCodeInput(code);
+  setActiveLeagueCode(code);
+  setRoomCode(code);
+  setScreen("draft");
+}, []);
+
+useEffect(() => {
+  if (!user) return;
+  let pending = "";
+  try {
+    pending = localStorage.getItem("fantasy_pending_join_code") || "";
+  } catch {}
+
+  const code = pending.trim().toUpperCase();
+  if (!code) return;
+
+  setLeagueCodeInput(code);
+  setActiveLeagueCode(code);
+  setRoomCode(code);
+  setScreen("draft");
+
+  try {
+    localStorage.removeItem("fantasy_pending_join_code");
+  } catch {}
+}, [user]);
 
   // ---- derived room settings/state ----
   const teamCount = roomData?.settings?.teamCount ?? 6;
@@ -1183,82 +1209,97 @@ export default function App() {
     doAuto();
   }, [joined, roomPath, roomData, isHost, started, paused, allowAutoPick, secondsLeft]);
 
-  // ---------- AUTH SCREEN ----------
-<div className="player-list" style={{ maxWidth: 520, margin: "0 auto" }}>
+// ---------- AUTH SCREEN ----------
+if (authLoading) {
+  return (
+    <div className="App">
+      <header>
+        <h1>Fantasy IPL</h1>
+        <p>Loading...</p>
+      </header>
+    </div>
+  );
+}
 
-  <button className="google-btn" onClick={loginWithGoogle}>
-    Continue with Google
-  </button>
+if (!user) {
+  return (
+    <div className="App">
+      <header>
+        <h1>Fantasy IPL</h1>
+        <p>Create an account or log in to create/join leagues.</p>
+      </header>
 
-  {!showEmailLogin && (
-    <button
-      style={{ marginTop: 10 }}
-      onClick={() => setShowEmailLogin(true)}
-    >
-      Continue with Email
-    </button>
-  )}
-
-  {showEmailLogin && (
-    <>
-      <div style={{ marginTop: 16 }}>
-
-        <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-          <button
-            className={authMode === "login" ? "active" : ""}
-            onClick={() => setAuthMode("login")}
-          >
-            Login
+      <div className="container" style={{ display: "block" }}>
+        <div className="player-list" style={{ maxWidth: 520, margin: "0 auto" }}>
+          <button className="google-btn" onClick={loginWithGoogle}>
+            Continue with Google
           </button>
 
-          <button
-            className={authMode === "signup" ? "active" : ""}
-            onClick={() => setAuthMode("signup")}
-          >
-            Sign Up
-          </button>
+          {!showEmailLogin && (
+            <button style={{ marginTop: 10 }} onClick={() => setShowEmailLogin(true)}>
+              Continue with Email
+            </button>
+          )}
+
+          {showEmailLogin && (
+            <div style={{ marginTop: 16 }}>
+              <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+                <button
+                  className={authMode === "login" ? "active" : ""}
+                  onClick={() => setAuthMode("login")}
+                >
+                  Login
+                </button>
+
+                <button
+                  className={authMode === "signup" ? "active" : ""}
+                  onClick={() => setAuthMode("signup")}
+                >
+                  Sign Up
+                </button>
+              </div>
+
+              {authMode === "signup" && (
+                <>
+                  <label style={{ display: "block", marginBottom: 6 }}>Display Name</label>
+                  <input
+                    className="search-box"
+                    value={profileName}
+                    onChange={(e) => setProfileName(e.target.value)}
+                    placeholder="e.g. Saayuj"
+                  />
+                </>
+              )}
+
+              <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>Email</label>
+              <input
+                className="search-box"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
+
+              <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>Password</label>
+              <input
+                className="search-box"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+              />
+
+              <button style={{ marginTop: 14 }} onClick={authMode === "signup" ? createAccount : login}>
+                {authMode === "signup" ? "Create Account" : "Login"}
+              </button>
+            </div>
+          )}
+
+          {authStatus ? <p style={{ marginTop: 10 }}>{authStatus}</p> : null}
         </div>
-
-        {authMode === "signup" && (
-          <>
-            <label>Display Name</label>
-            <input
-              className="search-box"
-              value={profileName}
-              onChange={(e) => setProfileName(e.target.value)}
-            />
-          </>
-        )}
-
-        <label>Email</label>
-        <input
-          className="search-box"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-
-        <label>Password</label>
-        <input
-          className="search-box"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-
-        <button
-          style={{ marginTop: 14 }}
-          onClick={authMode === "signup" ? createAccount : login}
-        >
-          {authMode === "signup" ? "Create Account" : "Login"}
-        </button>
-
       </div>
-    </>
-  )}
-
-  {authStatus && <p style={{ marginTop: 10 }}>{authStatus}</p>}
-
-</div>
+    </div>
+  );
+}
 
   // ---------- LEAGUES SCREEN ----------
   if (screen === "leagues") {
@@ -1321,29 +1362,7 @@ export default function App() {
                   Create League
                 </button>
 
-                {activeLeagueCode ? (
-  <div style={{ marginTop: 10 }}>
-    League code: <b>{activeLeagueCode}</b>
-
-    <div style={{ marginTop: 6 }}>
-      Invite link:
-      <div style={{ fontSize: 13 }}>
-        {window.location.origin}/join/{activeLeagueCode}
-      </div>
-    </div>
-
-    <button
-      className="mini"
-      onClick={() =>
-        navigator.clipboard.writeText(
-          `${window.location.origin}/join/${activeLeagueCode}`
-        )
-      }
-    >
-      Copy Invite Link
-    </button>
-  </div>
-) : null}
+                
 
                 {activeLeagueCode ? (
                   <div style={{ marginTop: 10 }}>
