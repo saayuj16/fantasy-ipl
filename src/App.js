@@ -1256,81 +1256,6 @@ export default function App() {
     return null;
   };
 
-  const placeInSlot = async (playerId, toSlotId) => {
-    const code = (activeLeagueCode || "").trim().toUpperCase();
-    if (!code) return;
-    if (!canEditMyLineup) return setSeasonStatus("You don’t own this team slot in season.");
-
-    const w = seasonWeek;
-    setSeasonStatus("");
-
-    try {
-      await runTransaction(ref(db, `leagues/${code}/season/lineups/${w}/${mySeasonTeamSlot}`), (cur) => {
-        if (cur?.locked) return cur;
-        const { startersBySlot, bench } = normalizeLineup(cur);
-
-        const pid = String(playerId);
-        const role = roleOf(pid);
-        const slot = STARTING_XI_SLOTS.find((s) => s.id === toSlotId);
-        if (!slot || !role || !slot.accepts.includes(role)) return cur;
-
-        // remove from its current slot if any
-        const fromSlot = findPlayerSlot(pid, startersBySlot);
-        if (fromSlot) startersBySlot[fromSlot] = null;
-
-        // remove from bench
-        let nextBench = bench.filter((x) => String(x) !== pid);
-
-        // swap destination occupant to bench
-        const destOcc = startersBySlot[toSlotId];
-        if (destOcc) nextBench = nextBench.concat([destOcc]);
-
-        startersBySlot[toSlotId] = Number.isFinite(Number(pid)) ? Number(pid) : playerId;
-
-        const startersArr = STARTING_XI_SLOTS.map((s) => startersBySlot[s.id]).filter(Boolean);
-
-        return { ...cur, startersBySlot, starters: startersArr, bench: nextBench };
-      });
-
-      setSeasonMoveId(null);
-      showSavedToast("Saved.");
-    } catch (e) {
-      console.error(e);
-      setSeasonStatus("Lineup update failed.");
-    }
-  };
-
-  const sendToBench = async (playerId) => {
-    const code = (activeLeagueCode || "").trim().toUpperCase();
-    if (!code) return;
-    if (!canEditMyLineup) return setSeasonStatus("You don’t own this team slot in season.");
-
-    const w = seasonWeek;
-    setSeasonStatus("");
-
-    try {
-      await runTransaction(ref(db, `leagues/${code}/season/lineups/${w}/${mySeasonTeamSlot}`), (cur) => {
-        if (cur?.locked) return cur;
-        const { startersBySlot, bench } = normalizeLineup(cur);
-        const pid = String(playerId);
-
-        const fromSlot = findPlayerSlot(pid, startersBySlot);
-        if (fromSlot) startersBySlot[fromSlot] = null;
-
-        const nextBench = bench.map(String).includes(pid) ? bench : [...bench, playerId];
-        const startersArr = STARTING_XI_SLOTS.map((s) => startersBySlot[s.id]).filter(Boolean);
-
-        return { ...cur, startersBySlot, starters: startersArr, bench: nextBench };
-      });
-
-      setSeasonMoveId(null);
-      showSavedToast("Saved.");
-    } catch (e) {
-      console.error(e);
-      setSeasonStatus("Lineup update failed.");
-    }
-  };
-
   const moveToStarterSlot = async (playerId, toSlotId) => {
     const code = (activeLeagueCode || "").trim().toUpperCase();
     if (!code) return;
@@ -2612,3 +2537,4 @@ export default function App() {
     </div>
   );
 }
+// Note: this file is pretty long but it’s all in one place for ease of development and to avoid over-engineering state management for now. In a more complex app, I’d break this up into multiple components and use something like Zustand or Redux for state management.
