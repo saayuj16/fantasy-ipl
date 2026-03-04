@@ -1196,16 +1196,16 @@ export default function App() {
   // ESPN-style slot lineup (customize if you want)
   const STARTING_XI_SLOTS = [
     { id: "WK", label: "WK", accepts: ["WK"] },
-    { id: "BAT1", label: "BAT", accepts: ["BAT"] },
-    { id: "BAT2", label: "BAT", accepts: ["BAT"] },
-    { id: "BAT3", label: "BAT", accepts: ["BAT"] },
+    { id: "BAT1", label: "BAT", accepts: ["BAT", "WK"] },
+    { id: "BAT2", label: "BAT", accepts: ["BAT", "WK"] },
+    { id: "BAT3", label: "BAT", accepts: ["BAT", "WK"] },
     { id: "AR1", label: "ALLROUND", accepts: ["ALLROUND"] },
     { id: "AR2", label: "ALLROUND", accepts: ["ALLROUND"] },
     { id: "BOWL1", label: "BOWL", accepts: ["BOWL"] },
     { id: "BOWL2", label: "BOWL", accepts: ["BOWL"] },
     { id: "BOWL3", label: "BOWL", accepts: ["BOWL"] },
-    { id: "FLEX1", label: "FLEX", accepts: ["BAT", "BOWL", "ALLROUND"] },
-    { id: "FLEX2", label: "FLEX", accepts: ["BAT", "BOWL", "ALLROUND"] }
+    { id: "FLEX1", label: "FLEX", accepts: ["BAT", "BOWL", "ALLROUND", "WK"] },
+    { id: "FLEX2", label: "FLEX", accepts: ["BAT", "BOWL", "ALLROUND", "WK"] }
   ];
   const STARTER_CAP = STARTING_XI_SLOTS.length;
 
@@ -2007,118 +2007,153 @@ export default function App() {
                       </div>
                     ) : null}
 
-                    <div style={{ marginTop: 10, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                      <div style={{ border: "1px solid #eee", borderRadius: 10, padding: 10 }}>
-                        <div style={{ fontWeight: 800, marginBottom: 6 }}>Starting XI (Slots)</div>
-                        <div style={{ opacity: 0.8, marginBottom: 10, fontSize: 12 }}>
-                          Select a player (bench or starter), then tap a slot to swap/replace.
-                        </div>
-
-                        {(() => {
-                          const norm = normalizeLineup(myLineup || {});
-                          const startersBySlot = norm.startersBySlot;
-
-                          return STARTING_XI_SLOTS.map((slot) => {
-                            const pid = startersBySlot?.[slot.id];
-                            const p = pid ? getRosterPlayer(pid) : null;
-
-                            const selectedIsThis = seasonSelectedId && String(seasonSelectedId) === String(pid);
-                            const selectedRole = seasonSelectedId ? roleOf(seasonSelectedId) : null;
-                            const canPlaceSelected =
-                              !!seasonSelectedId && !!selectedRole && slot.accepts.includes(selectedRole) && !myLineup?.locked;
-
-                            return (
-                              <div
-                                key={slot.id}
-                                style={{
-                                  display: "grid",
-                                  gridTemplateColumns: "70px 1fr",
-                                  gap: 10,
-                                  alignItems: "center",
-                                  padding: "8px 0",
-                                  borderBottom: "1px solid #f1f1f1"
-                                }}
-                              >
-                                <div style={{ fontWeight: 800, opacity: 0.75, fontSize: 12 }}>{slot.label}</div>
-
-                                {p ? (
-                                  <div
-                                    className="player-card drafted"
-                                    style={{
-                                      cursor: canEditMyLineup && !myLineup?.locked ? "pointer" : "default",
-                                      outline: selectedIsThis ? "2px solid #2e86de" : "none"
-                                    }}
-                                    onClick={() => canEditMyLineup && !myLineup?.locked && setSeasonSelectedId(String(p.id))}
-                                    title="Tap to select"
-                                  >
-                                    {p.name} <span style={{ opacity: 0.75 }}>({p.role})</span>
-                                  </div>
-                                ) : (
-                                  <button
-                                    className="mini"
-                                    style={{ textAlign: "left", opacity: canPlaceSelected ? 1 : 0.55 }}
-                                    disabled={!canEditMyLineup || !canPlaceSelected}
-                                    onClick={() => canPlaceSelected && placeInSlot(seasonSelectedId, slot.id)}
-                                    title={!seasonSelectedId ? "Select a player first" : canPlaceSelected ? "Tap to place here" : "Selected player can't go here"}
-                                  >
-                                    Empty {canPlaceSelected ? "(tap to place)" : ""}
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          });
-                        })()}
+                    
+                    {/* ESPN-style table lineup */}
+                    <div
+                      style={{
+                        marginTop: 10,
+                        border: "1px solid rgba(0,0,0,0.12)",
+                        borderRadius: 10,
+                        overflow: "hidden",
+                        background: "#fff"
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "90px 1fr 110px",
+                          padding: "10px 12px",
+                          background: "#f6f7f9",
+                          borderBottom: "1px solid rgba(0,0,0,0.10)",
+                          fontWeight: 900,
+                          fontSize: 12,
+                          letterSpacing: 0.2
+                        }}
+                      >
+                        <div>SLOT</div>
+                        <div>PLAYER</div>
+                        <div style={{ textAlign: "right" }}>ACTION</div>
                       </div>
 
-                      <div style={{ border: "1px solid #eee", borderRadius: 10, padding: 10 }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-                          <div style={{ fontWeight: 800 }}>Bench</div>
-                          {seasonSelectedId ? (
-                            <button className="mini" onClick={() => setSeasonSelectedId(null)} disabled={!!myLineup?.locked}>
-                              Clear selection
-                            </button>
-                          ) : null}
-                        </div>
+                      {(() => {
+                        const norm = normalizeLineup(myLineup || {});
+                        const startersBySlot = norm.startersBySlot || {};
+                        const bench = norm.bench || [];
 
-                        {(() => {
-                          const norm = normalizeLineup(myLineup || {});
-                          const bench = norm.bench || [];
-                          if (!bench.length) return <div style={{ opacity: 0.75, marginTop: 8 }}>No bench players.</div>;
+                        const rowStyle = (isSectionBreak) => ({
+                          display: "grid",
+                          gridTemplateColumns: "90px 1fr 110px",
+                          padding: "10px 12px",
+                          alignItems: "center",
+                          borderBottom: isSectionBreak ? "1px solid rgba(0,0,0,0.10)" : "1px solid rgba(0,0,0,0.06)"
+                        });
 
-                          return (
-                            <div style={{ marginTop: 8, display: "grid", gap: 8 }}>
-                              {bench.map((id) => {
+                        const pillBtn = (disabled) => ({
+                          justifySelf: "end",
+                          padding: "6px 14px",
+                          borderRadius: 999,
+                          border: "1px solid #2e6cff",
+                          background: disabled ? "rgba(46,108,255,0.10)" : "#fff",
+                          color: "#2e6cff",
+                          fontWeight: 900,
+                          fontSize: 12,
+                          cursor: disabled ? "not-allowed" : "pointer",
+                          opacity: disabled ? 0.55 : 1
+                        });
+
+                        const playerLine = (p) => (
+                          <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.1 }}>
+                            <div style={{ fontWeight: 900, color: "#111" }}>{p.name}</div>
+                            <div style={{ fontSize: 11, color: "rgba(0,0,0,0.55)" }}>{p.role}</div>
+                          </div>
+                        );
+
+                        return (
+                          <>
+                            {/* STAR TERS section label */}
+                            <div style={{ padding: "8px 12px", fontWeight: 900, fontSize: 12, color: "rgba(0,0,0,0.65)" }}>
+                              STARTERS
+                            </div>
+
+                            {STARTING_XI_SLOTS.map((slot) => {
+                              const pid = startersBySlot?.[slot.id];
+                              const p = pid ? getRosterPlayer(pid) : null;
+                              const selectedIsThis = seasonSelectedId && String(seasonSelectedId) === String(pid);
+
+                              return (
+                                <div key={slot.id} style={rowStyle(false)}>
+                                  <div style={{ fontWeight: 900, fontSize: 12, color: "rgba(0,0,0,0.75)" }}>{slot.label}</div>
+
+                                  <div
+                                    style={{
+                                      padding: "6px 8px",
+                                      borderRadius: 8,
+                                      border: selectedIsThis ? "2px solid rgba(46,108,255,0.55)" : "1px solid transparent",
+                                      background: selectedIsThis ? "rgba(46,108,255,0.05)" : "transparent",
+                                      cursor: canEditMyLineup && !myLineup?.locked && p ? "pointer" : "default"
+                                    }}
+                                    onClick={() => p && canEditMyLineup && !myLineup?.locked && setSeasonSelectedId(String(p.id))}
+                                    title={p ? "Click to select" : ""}
+                                  >
+                                    {p ? playerLine(p) : <span style={{ color: "rgba(0,0,0,0.45)" }}>Empty</span>}
+                                  </div>
+
+                                  <button
+                                    style={pillBtn(!p || !canEditMyLineup || !!myLineup?.locked)}
+                                    disabled={!p || !canEditMyLineup || !!myLineup?.locked}
+                                    onClick={() => p && setSeasonSelectedId(String(p.id))}
+                                  >
+                                    MOVE
+                                  </button>
+                                </div>
+                              );
+                            })}
+
+                            {/* BENCH section label */}
+                            <div style={{ padding: "8px 12px", fontWeight: 900, fontSize: 12, color: "rgba(0,0,0,0.65)" }}>
+                              BENCH
+                            </div>
+
+                            {bench.length ? (
+                              bench.map((id) => {
                                 const p = getRosterPlayer(id);
                                 const selected = seasonSelectedId && String(seasonSelectedId) === String(id);
                                 return (
-                                  <div
-                                    key={`bn-${id}`}
-                                    className="player-card"
-                                    style={{
-                                      cursor: canEditMyLineup && !myLineup?.locked ? "pointer" : "default",
-                                      outline: selected ? "2px solid #2e86de" : "none",
-                                      opacity: myLineup?.locked ? 0.75 : 1
-                                    }}
-                                    onClick={() => canEditMyLineup && !myLineup?.locked && setSeasonSelectedId(String(id))}
-                                    title="Tap to select"
-                                  >
-                                    {p ? (
-                                      <>
-                                        <b>{p.name}</b> <span style={{ opacity: 0.75 }}>({p.role})</span>
-                                      </>
-                                    ) : (
-                                      `#${id}`
-                                    )}
+                                  <div key={`bn-${id}`} style={rowStyle(false)}>
+                                    <div style={{ fontWeight: 900, fontSize: 12, color: "rgba(0,0,0,0.60)" }}>Bench</div>
+
+                                    <div
+                                      style={{
+                                        padding: "6px 8px",
+                                        borderRadius: 8,
+                                        border: selected ? "2px solid rgba(46,108,255,0.55)" : "1px solid transparent",
+                                        background: selected ? "rgba(46,108,255,0.05)" : "transparent",
+                                        cursor: canEditMyLineup && !myLineup?.locked ? "pointer" : "default"
+                                      }}
+                                      onClick={() => canEditMyLineup && !myLineup?.locked && setSeasonSelectedId(String(id))}
+                                      title="Click to select"
+                                    >
+                                      {p ? playerLine(p) : <span style={{ color: "rgba(0,0,0,0.55)" }}>#{id}</span>}
+                                    </div>
+
+                                    <button
+                                      style={pillBtn(!canEditMyLineup || !!myLineup?.locked)}
+                                      disabled={!canEditMyLineup || !!myLineup?.locked}
+                                      onClick={() => setSeasonSelectedId(String(id))}
+                                    >
+                                      MOVE
+                                    </button>
                                   </div>
                                 );
-                              })}
-                            </div>
-                          );
-                        })()}
-                      </div>
+                              })
+                            ) : (
+                              <div style={{ padding: "10px 12px", color: "rgba(0,0,0,0.55)" }}>No bench players.</div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
-
-                    {canEditMyLineup && seasonSelectedId && !myLineup?.locked ? (() => {
+{canEditMyLineup && seasonSelectedId && !myLineup?.locked ? (() => {
                       const sid = String(seasonSelectedId);
                       const p = getRosterPlayer(sid);
                       const role = roleOf(sid);
@@ -2129,6 +2164,17 @@ export default function App() {
 
                       const validSlots = STARTING_XI_SLOTS.filter((s) => role && s.accepts.includes(role));
 
+                      const chipStyle = (active) => ({
+                        padding: "8px 10px",
+                        borderRadius: 999,
+                        border: "1px solid rgba(255,255,255,0.14)",
+                        background: active ? "rgba(46,134,222,0.18)" : "rgba(255,255,255,0.06)",
+                        color: "rgba(255,255,255,0.92)",
+                        cursor: "pointer",
+                        fontWeight: 700,
+                        fontSize: 12
+                      });
+
                       return (
                         <div
                           style={{
@@ -2136,52 +2182,78 @@ export default function App() {
                             left: "50%",
                             transform: "translateX(-50%)",
                             bottom: 14,
-                            width: "min(860px, calc(100vw - 24px))",
-                            background: "rgba(20,20,24,0.98)",
+                            width: "min(920px, calc(100vw - 24px))",
+                            background: "rgba(12,14,18,0.98)",
                             border: "1px solid rgba(255,255,255,0.14)",
-                            borderRadius: 14,
-                            padding: 12,
-                            boxShadow: "0 18px 60px rgba(0,0,0,0.5)",
+                            borderRadius: 16,
+                            padding: 14,
+                            boxShadow: "0 18px 60px rgba(0,0,0,0.55)",
                             zIndex: 9999
                           }}
                         >
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-                            <div style={{ fontWeight: 800 }}>
-                              {p ? p.name : `#${sid}`}{" "}
-                              <span style={{ opacity: 0.7, fontWeight: 600 }}>{role ? `(${role})` : ""}</span>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                              <div style={{ fontWeight: 900, letterSpacing: 0.2, color: "rgba(255,255,255,0.95)" }}>
+                                {p ? p.name : `#${sid}`}{" "}
+                                <span style={{ opacity: 0.7, fontWeight: 800 }}>{role ? `(${role})` : ""}</span>
+                              </div>
+                              <div style={{ opacity: 0.75, fontSize: 12 }}>
+                                {fromSlot ? `Currently in: ${fromSlot}` : "Selected from bench"}
+                              </div>
                             </div>
                             <button className="mini" onClick={() => setSeasonSelectedId(null)}>
                               Close
                             </button>
                           </div>
 
-                          <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                             {validSlots.map((slot) => {
                               const occ = startersBySlot?.[slot.id];
                               const occName = occ ? (getRosterPlayer(occ)?.name || `#${occ}`) : "";
+                              const isCurrent = fromSlot === slot.id;
+                              const label = occ ? `${slot.label} (swap)` : slot.label;
+
                               return (
                                 <button
                                   key={slot.id}
-                                  className="mini"
+                                  style={chipStyle(isCurrent)}
+                                  disabled={isCurrent}
                                   onClick={() => placeInSlot(sid, slot.id)}
-                                  title={occ ? `Swap with ${occName}` : "Place here"}
+                                  title={
+                                    isCurrent
+                                      ? "Already here"
+                                      : occ
+                                      ? `Swap with ${occName}`
+                                      : "Place here"
+                                  }
                                 >
-                                  {slot.label}
-                                  {occ ? " (swap)" : ""}
-                                  {fromSlot === slot.id ? " (current)" : ""}
+                                  {label}{isCurrent ? " (current)" : ""}
                                 </button>
                               );
                             })}
 
                             {fromSlot ? (
-                              <button className="mini" onClick={() => sendToBench(sid)} title="Send selected starter to bench">
+                              <button
+                                style={{
+                                  padding: "8px 10px",
+                                  borderRadius: 999,
+                                  border: "1px solid rgba(255,80,80,0.35)",
+                                  background: "rgba(255,80,80,0.14)",
+                                  color: "rgba(255,255,255,0.92)",
+                                  cursor: "pointer",
+                                  fontWeight: 800,
+                                  fontSize: 12
+                                }}
+                                onClick={() => sendToBench(sid)}
+                                title="Send selected starter to bench"
+                              >
                                 Send to Bench
                               </button>
                             ) : null}
                           </div>
 
-                          <div style={{ marginTop: 8, opacity: 0.75, fontSize: 12 }}>
-                            ESPN style: tap player → tap slot to swap/replace.
+                          <div style={{ marginTop: 10, opacity: 0.65, fontSize: 12 }}>
+                            Tap a slot to place. If a slot is occupied, it swaps automatically.
                           </div>
                         </div>
                       );
