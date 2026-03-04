@@ -1192,7 +1192,6 @@ export default function App() {
     return owners?.[mySeasonTeamSlot] === user?.uid;
   }, [activeLeague?.season?.ownersByTeam, mySeasonTeamSlot, user?.uid]);
 
-  const STARTER_CAP = 11;
 
   // ESPN-style slot lineup (customize if you want)
   const STARTING_XI_SLOTS = [
@@ -1208,6 +1207,7 @@ export default function App() {
     { id: "FLEX1", label: "FLEX", accepts: ["BAT", "BOWL", "ALLROUND"] },
     { id: "FLEX2", label: "FLEX", accepts: ["BAT", "BOWL", "ALLROUND"] }
   ];
+  const STARTER_CAP = STARTING_XI_SLOTS.length;
 
   const getRosterPlayer = (id) => myRoster.find((x) => String(x.id) === String(id)) || null;
 
@@ -1332,8 +1332,10 @@ export default function App() {
   };
 
   
-  const lineupWarnings = useMemo(() => {
-    if (phase !== "season") return [];
+  const getLineupWarnings = () => {
+    const phaseNow = activeLeague?.phase || "draft";
+    if (phaseNow !== "season") return [];
+
     const norm = normalizeLineup(myLineup || {});
     const startersBySlot = norm.startersBySlot || {};
     const bench = norm.bench || [];
@@ -1344,7 +1346,7 @@ export default function App() {
     if (!wkId) warnings.push("Need a WK in your Starting XI.");
 
     const filled = Object.values(startersBySlot).filter(Boolean).length;
-    if (filled < STARTING_XI_SLOTS.length) warnings.push(`Only ${filled}/${STARTING_XI_SLOTS.length} starting slots filled.`);
+    if (filled < STARTER_CAP) warnings.push(`Only ${filled}/${STARTER_CAP} starting slots filled.`);
 
     // Role distribution warning (soft)
     const counts = { BAT: 0, BOWL: 0, ALLROUND: 0, WK: 0 };
@@ -1356,11 +1358,10 @@ export default function App() {
     if (counts.BOWL < 3) warnings.push("Consider adding more BOWL to your Starting XI (recommended: 3+).");
     if (counts.BAT < 3) warnings.push("Consider adding more BAT to your Starting XI (recommended: 3+).");
 
-    // Bench empty isn't a warning, but if ALL players are starters somehow, flag it
     if ((bench || []).length === 0 && myRoster.length > 0) warnings.push("Bench is empty (double-check you didn’t lose players).");
 
     return warnings;
-  }, [phase, myLineup, myRoster, seasonWeek]);
+  };
 
   const showSavedToast = (msg = "Saved.") => {
     setSeasonStatus(msg);
@@ -1993,11 +1994,11 @@ export default function App() {
                       ESPN-style: tap a player, then tap a slot to swap/replace. {myLineup?.locked ? "Lineup is locked." : ""}
                     </div>
 
-                    {lineupWarnings.length ? (
+                    {getLineupWarnings().length ? (
                       <div style={{ marginTop: 10, padding: 10, border: "1px solid #f1c40f", borderRadius: 10, background: "#fff8df" }}>
                         <div style={{ fontWeight: 800, marginBottom: 6 }}>Lineup Warnings</div>
                         <ul style={{ margin: 0, paddingLeft: 18 }}>
-                          {lineupWarnings.map((w, i) => (
+                          {getLineupWarnings().map((w, i) => (
                             <li key={i} style={{ marginBottom: 4 }}>
                               {w}
                             </li>
