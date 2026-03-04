@@ -8,6 +8,8 @@ import {
   onAuthStateChanged,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  signInWithPopup,
+  GoogleAuthProvider,
   signOut,
   updateProfile
 } from "firebase/auth";
@@ -128,7 +130,9 @@ export default function App() {
   }, []);
 
   const clientId = user?.uid ?? anonClientId;
-  const effectiveDisplayName = (user?.displayName && user.displayName.trim()) || "";
+  const effectiveDisplayName =
+  (user?.displayName && user.displayName.trim()) ||
+  (user?.email ? user.email.split("@")[0] : "");
 
   // ---------- LEAGUES ----------
   const [screen, setScreen] = useState("leagues"); // leagues | draft
@@ -262,6 +266,18 @@ export default function App() {
       setAuthStatus("Login failed. (Check email/password.)");
     }
   };
+
+  const loginWithGoogle = async () => {
+  setAuthStatus("");
+  try {
+    const provider = new GoogleAuthProvider();
+    await signInWithPopup(auth, provider);
+    setAuthStatus("Logged in with Google.");
+  } catch (err) {
+    console.error(err);
+    setAuthStatus("Google login failed.");
+  }
+};
 
   const logout = async () => {
     try {
@@ -1218,6 +1234,9 @@ export default function App() {
 
             <button style={{ marginTop: 14 }} onClick={authMode === "signup" ? createAccount : login}>
               {authMode === "signup" ? "Create Account" : "Login"}
+            </button>
+            <button style={{ marginTop: 10 }} onClick={loginWithGoogle}>
+              Sign in with Google
             </button>
 
             {authStatus ? <p style={{ marginTop: 10 }}>{authStatus}</p> : null}
