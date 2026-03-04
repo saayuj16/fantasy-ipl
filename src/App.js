@@ -188,6 +188,7 @@ export default function App() {
   const [tab, setTab] = useState("draft"); // draft | season
   const [seasonStatus, setSeasonStatus] = useState("");
   const [seasonWeek, setSeasonWeek] = useState(1);
+  const [seasonSelectedId, setSeasonSelectedId] = useState(null);
 
   // local player template object for initial room
   const initialPlayersObj = useMemo(() => {
@@ -1187,33 +1188,78 @@ export default function App() {
     return owners?.[mySeasonTeamSlot] === user?.uid;
   }, [activeLeague?.season?.ownersByTeam, mySeasonTeamSlot, user?.uid]);
 
-  const toggleStarter = async (playerId) => {
+  const STARTER_CAP = 11;
+
+  const getRosterPlayer = (id) => myRoster.find((x) => String(x.id) === String(id)) || null;
+
+  const movePlayer = async (playerId, target, swapWithId = null) => {
     const code = (activeLeagueCode || "").trim().toUpperCase();
     if (!code) return;
     if (!canEditMyLineup) return setSeasonStatus("You don’t own this team slot in season.");
 
     const w = seasonWeek;
     setSeasonStatus("");
+
     try {
       await runTransaction(ref(db, `leagues/${code}/season/lineups/${w}/${mySeasonTeamSlot}`), (cur) => {
         const starters = Array.isArray(cur?.starters) ? cur.starters.slice(0) : [];
         const bench = Array.isArray(cur?.bench) ? cur.bench.slice(0) : [];
 
-        const idStr = String(playerId);
-        const inStarters = starters.map(String).includes(idStr);
+        const pid = String(playerId);
+        const startersStr = starters.map(String);
+        const benchStr = bench.map(String);
 
-        // simple cap: 11 starters max (you can tweak later)
-        if (!inStarters) {
-          if (starters.length >= 11) return cur; // keep
-          const nextStarters = [...starters, playerId];
-          const nextBench = bench.filter((x) => String(x) !== idStr);
-          return { starters: nextStarters, bench: nextBench };
-        } else {
-          const nextStarters = starters.filter((x) => String(x) !== idStr);
-          const nextBench = bench.map(String).includes(idStr) ? bench : [...bench, playerId];
-          return { starters: nextStarters, bench: nextBench };
+        const inStarters = startersStr.includes(pid);
+        const inBench = benchStr.includes(pid);
+
+        const uniq = (arr) => {
+          const seen = new Set();
+          const out = [];
+          for (const v of arr) {
+            const s = String(v);
+            if (seen.has(s)) continue;
+            seen.add(s);
+            out.push(v);
+          }
+          return out;
+        };
+
+        // If the player is nowhere, keep as-is
+        if (!inStarters && !inBench) return cur;
+
+        if (target === "bench") {
+          const nextStarters = starters.filter((x) => String(x) !== pid);
+          const nextBench = inBench ? bench : [...bench, playerId];
+          return { starters: uniq(nextStarters), bench: uniq(nextBench) };
         }
+
+        if (target === "starters") {
+          if (inStarters) return cur;
+          if (starters.length >= STARTER_CAP) return cur;
+          const nextStarters = [...starters, playerId];
+          const nextBench = bench.filter((x) => String(x) !== pid);
+          return { starters: uniq(nextStarters), bench: uniq(nextBench) };
+        }
+
+        if (target === "swap") {
+          const sw = String(swapWithId || "");
+          if (!sw) return cur;
+          if (inStarters) return cur;
+          if (!startersStr.includes(sw)) return cur;
+
+          // swap: replace swapWithId in starters with playerId, put swapWithId on bench
+          const nextStarters = starters.map((x) => (String(x) === sw ? playerId : x));
+          const nextBench = bench
+            .filter((x) => String(x) !== pid)
+            .concat(benchStr.includes(sw) ? [] : [Number.isFinite(Number(sw)) ? Number(sw) : swapWithId]);
+
+          return { starters: uniq(nextStarters), bench: uniq(nextBench) };
+        }
+
+        return cur;
       });
+
+      setSeasonSelectedId(null);
     } catch (e) {
       console.error(e);
       setSeasonStatus("Lineup update failed.");
@@ -1720,8 +1766,8 @@ export default function App() {
                               <div
                                 key={`st-${id}`}
                                 className="player-card drafted"
-                                style={{ cursor: canEditMyLineup ? "pointer" : "default" }}
-                                onClick={() => canEditMyLineup && toggleStarter(id)}
+                                style={{ cursor: canEditMyLineup ? "pointer" : "default", outline: String(seasonSelectedId) === String(id) ? "2px solid #2e86de" : "none" }}
+                                onClick={() => canEditMyLineup && setSeasonSelectedId(String(id))}
                               >
                                 {label}
                               </div>
@@ -1742,8 +1788,8 @@ export default function App() {
                               <div
                                 key={`bn-${id}`}
                                 className="player-card"
-                                style={{ cursor: canEditMyLineup ? "pointer" : "default" }}
-                                onClick={() => canEditMyLineup && toggleStarter(id)}
+                                style={{ cursor: canEditMyLineup ? "pointer" : "default", outline: String(seasonSelectedId) === String(id) ? "2px solid #2e86de" : "none" }}
+                                onClick={() => canEditMyLineup && setSeasonSelectedId(String(id))}
                               >
                                 {label}
                               </div>
@@ -1753,7 +1799,84 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div style={{ marginTop: 14, opacity: 0.85 }}>
+                    
+                    {/* ESPN-style lineup move drawer */}
+                    {canEditMyLineup && seasonSelectedId ? (() => {
+                      const sid = String(seasonSelectedId);
+                      const p = getRosterPlayer(sid);
+                      const startersIds = Array.isArray(myLineup?.starters) ? myLineup.starters.map(String) : [];
+                      const benchIds = Array.isArray(myLineup?.bench) ? myLineup.bench.map(String) : [];
+                      const inStarters = startersIds.includes(sid);
+                      const startersFull = startersIds.length >= STARTER_CAP;
+
+                      return (
+                        <div
+                          style={{
+                            position: "fixed",
+                            left: "50%",
+                            transform: "translateX(-50%)",
+                            bottom: 14,
+                            width: "min(860px, calc(100vw - 24px))",
+                            background: "rgba(20,20,24,0.98)",
+                            border: "1px solid rgba(255,255,255,0.14)",
+                            borderRadius: 14,
+                            padding: 12,
+                            boxShadow: "0 18px 60px rgba(0,0,0,0.5)",
+                            zIndex: 9999
+                          }}
+                        >
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                            <div style={{ fontWeight: 800 }}>
+                              {p ? p.name : `#${sid}`}{" "}
+                              <span style={{ opacity: 0.7, fontWeight: 600 }}>{p?.role ? `(${p.role})` : ""}</span>
+                            </div>
+                            <button className="mini" onClick={() => setSeasonSelectedId(null)}>
+                              Close
+                            </button>
+                          </div>
+
+                          <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                            {inStarters ? (
+                              <button onClick={() => movePlayer(sid, "bench")}>Move to Bench</button>
+                            ) : startersFull ? (
+                              <div style={{ width: "100%" }}>
+                                <div style={{ opacity: 0.85, marginBottom: 8 }}>
+                                  Starters are full ({STARTER_CAP}). Swap with:
+                                </div>
+                                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                  {startersIds.map((xid) => {
+                                    const sp = getRosterPlayer(xid);
+                                    return (
+                                      <button
+                                        key={`swap-${xid}`}
+                                        className="mini"
+                                        onClick={() => movePlayer(sid, "swap", xid)}
+                                        title="Swap this starter to bench"
+                                      >
+                                        {sp ? sp.name : `#${xid}`}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ) : (
+                              <button onClick={() => movePlayer(sid, "starters")}>Move to Starters</button>
+                            )}
+
+                            {!inStarters && benchIds.includes(sid) ? (
+                              <span style={{ opacity: 0.7 }}>Selected from bench</span>
+                            ) : inStarters ? (
+                              <span style={{ opacity: 0.7 }}>Selected from starters</span>
+                            ) : null}
+                          </div>
+
+                          <div style={{ marginTop: 8, opacity: 0.75, fontSize: 12 }}>
+                            Tip: Click any player to open this panel, then move or swap (ESPN style).
+                          </div>
+                        </div>
+                      );
+                    })() : null}
+<div style={{ marginTop: 14, opacity: 0.85 }}>
                       Next upgrade (Phase 4/5): lock lineups at deadline + compute points + matchup schedule.
                     </div>
                   </div>
