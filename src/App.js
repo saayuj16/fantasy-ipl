@@ -39,6 +39,33 @@ const EMPTY_OBJ = {};
 const EMPTY_ARR = [];
 const EMPTY_PICKS = [];
 
+/**
+ * HYBRID LINEUP (11 starters)
+ * WK(1), BAT(3), BOWL(3), ALLROUND(1), FLEX(3)
+ */
+const LINEUP_SLOTS = [
+  { key: "WK1", label: "WK", allowed: ["WK"] },
+
+  { key: "BAT1", label: "BAT", allowed: ["BAT"] },
+  { key: "BAT2", label: "BAT", allowed: ["BAT"] },
+  { key: "BAT3", label: "BAT", allowed: ["BAT"] },
+
+  { key: "BOWL1", label: "BOWL", allowed: ["BOWL"] },
+  { key: "BOWL2", label: "BOWL", allowed: ["BOWL"] },
+  { key: "BOWL3", label: "BOWL", allowed: ["BOWL"] },
+
+  { key: "AR1", label: "ALLROUND", allowed: ["ALLROUND"] },
+
+  { key: "FLEX1", label: "FLEX", allowed: ["BAT", "BOWL", "ALLROUND", "WK"] },
+  { key: "FLEX2", label: "FLEX", allowed: ["BAT", "BOWL", "ALLROUND", "WK"] },
+  { key: "FLEX3", label: "FLEX", allowed: ["BAT", "BOWL", "ALLROUND", "WK"] }
+];
+
+function roleOfPlayer(playersObj, playerId) {
+  const p = playersObj?.[String(playerId)];
+  return p?.role || null;
+}
+
 function makeClientId() {
   const key = "fantasy_ipl_client_id";
   let v = localStorage.getItem(key);
@@ -110,6 +137,13 @@ function randomLeagueCode() {
 export default function App() {
   const anonClientId = useMemo(() => makeClientId(), []);
 
+  // Master players object (always available even in season screens)
+  const masterPlayersObj = useMemo(() => {
+    const obj = {};
+    for (const p of allPlayers) obj[String(p.id)] = { ...p };
+    return obj;
+  }, []);
+
   // ---------- AUTH ----------
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -132,11 +166,10 @@ export default function App() {
 
   const clientId = user?.uid ?? anonClientId;
   const effectiveDisplayName =
-  (user?.displayName && user.displayName.trim()) ||
-  (user?.email ? user.email.split("@")[0] : "");
+    (user?.displayName && user.displayName.trim()) || (user?.email ? user.email.split("@")[0] : "");
 
   // ---------- LEAGUES ----------
-  const [screen, setScreen] = useState("leagues"); // leagues | draft
+  const [screen, setScreen] = useState("leagues"); // leagues | draft | myteam
   const [leagueStatus, setLeagueStatus] = useState("");
   const [leagueCodeInput, setLeagueCodeInput] = useState("");
   const [newLeagueName, setNewLeagueName] = useState("");
@@ -180,6 +213,26 @@ export default function App() {
   // collapsible teams + history
   const [collapsedTeams, setCollapsedTeams] = useState(() => (isMobileNow() ? {} : {}));
   const [historyOpen, setHistoryOpen] = useState(() => !isMobileNow());
+
+  // ---------- SEASON / MY TEAM (NEW) ----------
+  const [leaguePhase, setLeaguePhase] = useState("draft");
+  const [myLeagueTeamId, setMyLeagueTeamId] = useState("");
+  const [myRoster, setMyRoster] = useState(null);
+  const [pickSlot, setPickSlot] = useState("");
+
+  // parse /join/{CODE} deep link (NEW)
+  useEffect(() => {
+    const path = window.location.pathname || "";
+    if (path.startsWith("/join/")) {
+      const code = path.split("/join/")[1]?.toUpperCase();
+      if (code) {
+        setLeagueCodeInput(code);
+        setActiveLeagueCode(code);
+        setRoomCode(code);
+        setScreen("draft");
+      }
+    }
+  }, []);
 
   // local player template object for initial room
   const initialPlayersObj = useMemo(() => {
@@ -237,6 +290,44 @@ export default function App() {
     };
   }, [myLeagueCodes]);
 
+  // Watch league phase (draft/season) (NEW)
+  useEffect(() => {
+    const code = (activeLeagueCode || "").trim().toUpperCase();
+    if (!code) return;
+    const r = ref(db, `leagues/${code}/phase`);
+    const unsub = onValue(r, (s) => setLeaguePhase(s.val() || "draft"));
+    return () => unsub();
+  }, [activeLeagueCode]);
+
+  // Find which league team I own (NEW)
+  useEffect(() => {
+    const code = (activeLeagueCode || "").trim().toUpperCase();
+    if (!code || !user?.uid) {
+      setMyLeagueTeamId("");
+      return;
+    }
+
+    const r = ref(db, `leagues/${code}/teams`);
+    const unsub = onValue(r, (s) => {
+      const teamsObj = s.val() || {};
+      const found = Object.values(teamsObj).find((t) => t?.ownerUid === user.uid);
+      setMyLeagueTeamId(found?.teamId || "");
+    });
+    return () => unsub();
+  }, [activeLeagueCode, user?.uid]);
+
+  // Subscribe to my roster (NEW)
+  useEffect(() => {
+    const code = (activeLeagueCode || "").trim().toUpperCase();
+    if (!code || !myLeagueTeamId) {
+      setMyRoster(null);
+      return;
+    }
+    const r = ref(db, `leagues/${code}/rosters/${myLeagueTeamId}`);
+    const unsub = onValue(r, (s) => setMyRoster(s.val() || null));
+    return () => unsub();
+  }, [activeLeagueCode, myLeagueTeamId]);
+
   const createAccount = async () => {
     setAuthStatus("");
     const e = email.trim();
@@ -269,16 +360,16 @@ export default function App() {
   };
 
   const loginWithGoogle = async () => {
-  setAuthStatus("");
-  try {
-    const provider = new GoogleAuthProvider();
-    await signInWithPopup(auth, provider);
-    setAuthStatus("Logged in with Google.");
-  } catch (err) {
-    console.error(err);
-    setAuthStatus("Google login failed.");
-  }
-};
+    setAuthStatus("");
+    try {
+      const provider = new GoogleAuthProvider();
+      await signInWithPopup(auth, provider);
+      setAuthStatus("Logged in with Google.");
+    } catch (err) {
+      console.error(err);
+      setAuthStatus("Google login failed.");
+    }
+  };
 
   const logout = async () => {
     try {
@@ -375,7 +466,8 @@ export default function App() {
         members: {
           [user.uid]: { uid: user.uid, name: dn, joinedAt: Date.now() }
         },
-        roomCode: code
+        roomCode: code,
+        phase: "draft"
       };
 
       // Create the draft room immediately so league owner is ALWAYS host
@@ -413,6 +505,8 @@ export default function App() {
 
       setLeagueStatus(`League created: ${code}`);
       setActiveLeagueCode(code);
+      setRoomCode(code);
+      setScreen("draft");
     } catch (e) {
       console.error(e);
       setLeagueStatus("Create failed.");
@@ -458,47 +552,6 @@ export default function App() {
     const t = setInterval(() => setNowTick(Date.now()), 1000);
     return () => clearInterval(t);
   }, [joined]);
-
-  // Handle invite links like /join/L-AB12CD (runs once)
-useEffect(() => {
-  if (typeof window === "undefined") return;
-
-  const path = window.location.pathname || "";
-  if (!path.startsWith("/join/")) return;
-
-  const code = (path.split("/join/")[1] || "").trim().toUpperCase();
-  if (!code) return;
-
-  // Save so it survives login refresh
-  try {
-    localStorage.setItem("fantasy_pending_join_code", code);
-  } catch {}
-
-  setLeagueCodeInput(code);
-  setActiveLeagueCode(code);
-  setRoomCode(code);
-  setScreen("draft");
-}, []);
-
-useEffect(() => {
-  if (!user) return;
-  let pending = "";
-  try {
-    pending = localStorage.getItem("fantasy_pending_join_code") || "";
-  } catch {}
-
-  const code = pending.trim().toUpperCase();
-  if (!code) return;
-
-  setLeagueCodeInput(code);
-  setActiveLeagueCode(code);
-  setRoomCode(code);
-  setScreen("draft");
-
-  try {
-    localStorage.removeItem("fantasy_pending_join_code");
-  } catch {}
-}, [user]);
 
   // ---- derived room settings/state ----
   const teamCount = roomData?.settings?.teamCount ?? 6;
@@ -580,12 +633,12 @@ useEffect(() => {
   const iAmInSlot = slotInfo?.claimedBy === clientId;
 
   // players
+  const playersObj = roomData?.players ?? EMPTY_OBJ;
+
   const playersArray = useMemo(() => {
     const p = roomData?.players;
     return p ? Object.values(p) : EMPTY_ARR;
   }, [roomData?.players]);
-
-  const playersObj = roomData?.players ?? EMPTY_OBJ;
 
   const playerById = useMemo(() => {
     const m = new Map();
@@ -704,7 +757,89 @@ useEffect(() => {
     arr.sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0));
     return arr.slice(0, 20);
   }, [picks]);
+
   const latestPick = history.length > 0 ? history[0] : null;
+
+  // ---------- SEASON LINEUP ACTIONS (NEW) ----------
+  const setLineupSlot = async (slotKey, playerId) => {
+    const code = (activeLeagueCode || "").trim().toUpperCase();
+    if (!code || !myLeagueTeamId) return;
+
+    const slot = LINEUP_SLOTS.find((s) => s.key === slotKey);
+    if (!slot) return;
+
+    const role =
+      roleOfPlayer(masterPlayersObj, playerId) ||
+      roleOfPlayer(playersObj, playerId) ||
+      roleOfPlayer(roomData?.players, playerId);
+
+    if (!role || !slot.allowed.includes(role)) {
+      setStatus(`Slot ${slot.label} only allows: ${slot.allowed.join(", ")}`);
+      return;
+    }
+
+    try {
+      await runTransaction(ref(db, `leagues/${code}/rosters/${myLeagueTeamId}`), (roster) => {
+        if (!roster) return roster;
+
+        roster.players = roster.players || {};
+        roster.lineup = roster.lineup || {};
+        roster.bench = roster.bench || {};
+
+        if (!roster.players[String(playerId)]) return roster;
+
+        // remove player from any existing lineup slot
+        Object.keys(roster.lineup).forEach((k) => {
+          if (String(roster.lineup[k]) === String(playerId)) delete roster.lineup[k];
+        });
+
+        // if slot already filled, move old guy back to bench
+        const prev = roster.lineup[slotKey];
+        if (prev) roster.bench[String(prev)] = true;
+
+        roster.lineup[slotKey] = String(playerId);
+
+        if (roster.bench[String(playerId)]) delete roster.bench[String(playerId)];
+
+        return roster;
+      });
+
+      setPickSlot("");
+      setStatus("Lineup updated.");
+    } catch (e) {
+      console.error(e);
+      setStatus("Failed to update lineup.");
+    }
+  };
+
+  const moveToBench = async (playerId) => {
+    const code = (activeLeagueCode || "").trim().toUpperCase();
+    if (!code || !myLeagueTeamId) return;
+
+    try {
+      await runTransaction(ref(db, `leagues/${code}/rosters/${myLeagueTeamId}`), (roster) => {
+        if (!roster) return roster;
+
+        roster.players = roster.players || {};
+        roster.lineup = roster.lineup || {};
+        roster.bench = roster.bench || {};
+
+        if (!roster.players[String(playerId)]) return roster;
+
+        Object.keys(roster.lineup).forEach((k) => {
+          if (String(roster.lineup[k]) === String(playerId)) delete roster.lineup[k];
+        });
+
+        roster.bench[String(playerId)] = true;
+        return roster;
+      });
+
+      setStatus("Moved to bench.");
+    } catch (e) {
+      console.error(e);
+      setStatus("Move failed.");
+    }
+  };
 
   // ----- actions -----
   const joinRoom = async () => {
@@ -717,13 +852,10 @@ useEffect(() => {
     try {
       const snap = await get(ref(db, `rooms/${code}`));
       if (!snap.exists()) {
-        // If someone somehow tries to join a room that doesn't exist,
-        // only allow if a league exists, then enforce owner as host.
         const lg = await get(ref(db, `leagues/${code}`));
         if (!lg.exists()) {
           return setStatus("Room/League not found.");
         }
-        // Create a minimal room from league settings with owner as host
         const ownerUid = lg.val()?.ownerUid;
         const tc = lg.val()?.settings?.teamCount ?? 6;
         const ts = lg.val()?.settings?.timerSeconds ?? 60;
@@ -755,11 +887,9 @@ useEffect(() => {
 
         await enforceOwnerAsHost(code);
       } else {
-        // Room exists: enforce owner as host if league exists and draft not started
         await enforceOwnerAsHost(code);
       }
 
-      // claim slot via transaction
       await runTransaction(ref(db, `rooms/${code}`), (room) => {
         if (!room) return room;
         const tc = room.settings?.teamCount ?? 6;
@@ -1209,97 +1339,96 @@ useEffect(() => {
     doAuto();
   }, [joined, roomPath, roomData, isHost, started, paused, allowAutoPick, secondsLeft]);
 
-// ---------- AUTH SCREEN ----------
-if (authLoading) {
-  return (
-    <div className="App">
-      <header>
-        <h1>Fantasy IPL</h1>
-        <p>Loading...</p>
-      </header>
-    </div>
-  );
-}
+  // ---------- AUTH SCREEN ----------
+  if (authLoading) {
+    return (
+      <div className="App">
+        <header>
+          <h1>Fantasy IPL</h1>
+          <p>Loading...</p>
+        </header>
+      </div>
+    );
+  }
 
-if (!user) {
-  return (
-    <div className="App">
-      <header>
-        <h1>Fantasy IPL</h1>
-        <p>Create an account or log in to create/join leagues.</p>
-      </header>
+  if (!user) {
+    return (
+      <div className="App">
+        <header>
+          <h1>Fantasy IPL</h1>
+          <p>Create an account or log in to create/join leagues.</p>
+        </header>
 
-      <div className="container" style={{ display: "block" }}>
-        <div className="player-list" style={{ maxWidth: 520, margin: "0 auto" }}>
-          <button className="google-btn" onClick={loginWithGoogle}>
-            Continue with Google
-          </button>
-
-          {!showEmailLogin && (
-            <button style={{ marginTop: 10 }} onClick={() => setShowEmailLogin(true)}>
-              Continue with Email
+        <div className="container" style={{ display: "block" }}>
+          <div className="player-list" style={{ maxWidth: 520, margin: "0 auto" }}>
+            <button className="google-btn" onClick={loginWithGoogle}>
+              Continue with Google
             </button>
-          )}
 
-          {showEmailLogin && (
-            <div style={{ marginTop: 16 }}>
-              <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-                <button
-                  className={authMode === "login" ? "active" : ""}
-                  onClick={() => setAuthMode("login")}
-                >
-                  Login
-                </button>
-
-                <button
-                  className={authMode === "signup" ? "active" : ""}
-                  onClick={() => setAuthMode("signup")}
-                >
-                  Sign Up
-                </button>
-              </div>
-
-              {authMode === "signup" && (
-                <>
-                  <label style={{ display: "block", marginBottom: 6 }}>Display Name</label>
-                  <input
-                    className="search-box"
-                    value={profileName}
-                    onChange={(e) => setProfileName(e.target.value)}
-                    placeholder="e.g. Saayuj"
-                  />
-                </>
-              )}
-
-              <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>Email</label>
-              <input
-                className="search-box"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-              />
-
-              <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>Password</label>
-              <input
-                className="search-box"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-              />
-
-              <button style={{ marginTop: 14 }} onClick={authMode === "signup" ? createAccount : login}>
-                {authMode === "signup" ? "Create Account" : "Login"}
+            {!showEmailLogin && (
+              <button style={{ marginTop: 10 }} onClick={() => setShowEmailLogin(true)}>
+                Continue with Email
               </button>
-            </div>
-          )}
+            )}
 
-          {authStatus ? <p style={{ marginTop: 10 }}>{authStatus}</p> : null}
+            {showEmailLogin && (
+              <>
+                <div style={{ display: "flex", gap: 8, marginTop: 12, marginBottom: 12 }}>
+                  <button
+                    className={authMode === "login" ? "active" : ""}
+                    onClick={() => setAuthMode("login")}
+                  >
+                    Login
+                  </button>
+                  <button
+                    className={authMode === "signup" ? "active" : ""}
+                    onClick={() => setAuthMode("signup")}
+                  >
+                    Sign Up
+                  </button>
+                </div>
+
+                {authMode === "signup" ? (
+                  <>
+                    <label style={{ display: "block", marginBottom: 6 }}>Display Name</label>
+                    <input
+                      className="search-box"
+                      value={profileName}
+                      onChange={(e) => setProfileName(e.target.value)}
+                      placeholder="e.g. Saayuj"
+                    />
+                  </>
+                ) : null}
+
+                <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>Email</label>
+                <input
+                  className="search-box"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                />
+
+                <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>Password</label>
+                <input
+                  className="search-box"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                />
+
+                <button style={{ marginTop: 14 }} onClick={authMode === "signup" ? createAccount : login}>
+                  {authMode === "signup" ? "Create Account" : "Login"}
+                </button>
+              </>
+            )}
+
+            {authStatus ? <p style={{ marginTop: 10 }}>{authStatus}</p> : null}
+          </div>
         </div>
       </div>
-    </div>
-  );
-}
+    );
+  }
 
   // ---------- LEAGUES SCREEN ----------
   if (screen === "leagues") {
@@ -1311,6 +1440,9 @@ if (!user) {
             <span>
               Logged in as <b>{effectiveDisplayName || user.email}</b>
             </span>
+            <button className="mini" onClick={() => setScreen("myteam")}>
+              My Team
+            </button>
             <button className="mini" onClick={logout}>
               Log out
             </button>
@@ -1361,8 +1493,6 @@ if (!user) {
                 <button style={{ marginTop: 12 }} onClick={createLeague}>
                   Create League
                 </button>
-
-                
 
                 {activeLeagueCode ? (
                   <div style={{ marginTop: 10 }}>
@@ -1442,6 +1572,203 @@ if (!user) {
     );
   }
 
+  // ---------- MY TEAM SCREEN (NEW) ----------
+  if (screen === "myteam") {
+    const code = (activeLeagueCode || roomCode || "").trim().toUpperCase();
+
+    if (!code) {
+      return (
+        <div className="App">
+          <header>
+            <h1>My Team</h1>
+            <button className="mini" onClick={() => setScreen("leagues")}>
+              Back to Leagues
+            </button>
+          </header>
+          <div className="container" style={{ display: "block" }}>
+            <div className="player-list" style={{ maxWidth: 900, margin: "0 auto" }}>
+              No active league selected.
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (leaguePhase !== "season") {
+      return (
+        <div className="App">
+          <header>
+            <h1>My Team</h1>
+            <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+              <button className="mini" onClick={() => setScreen("draft")}>
+                Back to Draft
+              </button>
+              <button className="mini" onClick={() => setScreen("leagues")}>
+                Back to Leagues
+              </button>
+            </div>
+          </header>
+          <div className="container" style={{ display: "block" }}>
+            <div className="player-list" style={{ maxWidth: 900, margin: "0 auto" }}>
+              League is not in season yet. Host needs to “Finalize Draft → Start Season”.
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (!myLeagueTeamId) {
+      return (
+        <div className="App">
+          <header>
+            <h1>My Team</h1>
+            <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+              <button className="mini" onClick={() => setScreen("draft")}>
+                Back to Draft
+              </button>
+              <button className="mini" onClick={() => setScreen("leagues")}>
+                Back to Leagues
+              </button>
+            </div>
+          </header>
+          <div className="container" style={{ display: "block" }}>
+            <div className="player-list" style={{ maxWidth: 900, margin: "0 auto" }}>
+              You don’t own a team in this league yet (or teams haven’t been created).
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const roster = myRoster || { players: {}, lineup: {}, bench: {} };
+    const lineup = roster.lineup || {};
+    const benchIds = Object.keys(roster.bench || {});
+    const benchPlayers = benchIds
+      .map((id) => masterPlayersObj[String(id)] || playersObj[String(id)])
+      .filter(Boolean)
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const slotToAllowed = new Map(LINEUP_SLOTS.map((s) => [s.key, s.allowed]));
+    const filledCount = Object.keys(lineup).length;
+
+    return (
+      <div className="App">
+        <header>
+          <h1>My Team</h1>
+          <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+            <button className="mini" onClick={() => setScreen("draft")}>
+              Back to Draft
+            </button>
+            <button className="mini" onClick={() => setScreen("leagues")}>
+              Back to Leagues
+            </button>
+            <button className="mini" onClick={logout}>
+              Log out
+            </button>
+          </div>
+
+          <div style={{ marginTop: 10, opacity: 0.9 }}>
+            Team: <b>{myLeagueTeamId}</b> • Lineup filled: <b>{filledCount}</b> /{" "}
+            <b>{LINEUP_SLOTS.length}</b>
+          </div>
+        </header>
+
+        <div className="container" style={{ display: "grid", gap: 16, gridTemplateColumns: "1.2fr 1fr" }}>
+          <div className="player-list">
+            <div className="panel-head" style={{ marginBottom: 10 }}>
+              <h2 style={{ margin: 0 }}>Starters</h2>
+              <div style={{ opacity: 0.8, fontSize: 13 }}>Click a slot to fill it from bench</div>
+            </div>
+
+            {LINEUP_SLOTS.map((s) => {
+              const pid = lineup[s.key];
+              const pl = pid ? masterPlayersObj[String(pid)] || playersObj[String(pid)] : null;
+
+              return (
+                <div
+                  key={s.key}
+                  className={`player-card ${pickSlot === s.key ? "clickable" : ""}`}
+                  style={{ cursor: "pointer" }}
+                  onClick={() => setPickSlot(pickSlot === s.key ? "" : s.key)}
+                  title={`Allowed: ${s.allowed.join(", ")}`}
+                >
+                  <span>
+                    <b style={{ display: "inline-block", width: 70 }}>{s.label}</b>{" "}
+                    {pl ? (
+                      <>
+                        {pl.name} <span className={`role-badge ${pl.role}`}>{pl.role}</span>
+                      </>
+                    ) : (
+                      <span style={{ opacity: 0.7 }}>Empty</span>
+                    )}
+                  </span>
+
+                  {pl ? (
+                    <button
+                      className="mini"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        moveToBench(pl.id);
+                      }}
+                    >
+                      Bench
+                    </button>
+                  ) : (
+                    <button className="mini">Set</button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="teams">
+            <div className="team-card">
+              <div className="card-head">
+                <h3 style={{ margin: 0 }}>Bench</h3>
+                <div style={{ opacity: 0.8, fontSize: 13 }}>
+                  {pickSlot ? `Pick a player for ${pickSlot}` : "Pick a slot first"}
+                </div>
+              </div>
+
+              {benchPlayers.length === 0 ? (
+                <div style={{ opacity: 0.7 }}>No bench players.</div>
+              ) : (
+                benchPlayers.map((p) => {
+                  const allowed = pickSlot ? slotToAllowed.get(pickSlot) || [] : [];
+                  const canUse = pickSlot ? allowed.includes(p.role) : false;
+
+                  return (
+                    <div key={p.id} className="player-card">
+                      <span>
+                        {p.name} <span className={`role-badge ${p.role}`}>{p.role}</span>
+                      </span>
+
+                      <button
+                        disabled={!canUse}
+                        onClick={() => {
+                          if (pickSlot && canUse) setLineupSlot(pickSlot, p.id);
+                        }}
+                        style={!canUse ? { opacity: 0.6, cursor: "not-allowed" } : null}
+                      >
+                        {pickSlot ? "Start" : "Select slot"}
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+
+              <div style={{ marginTop: 10, opacity: 0.85, fontSize: 13 }}>
+                Tip: Click a starter slot on the left, then pick a bench player who matches that slot’s allowed roles.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {status ? <div style={{ padding: 12, opacity: 0.9 }}>{status}</div> : null}
+      </div>
+    );
+  }
+
   // ---------- DRAFT JOIN SCREEN ----------
   if (!joined) {
     const code = roomCode.trim().toUpperCase();
@@ -1462,6 +1789,9 @@ if (!user) {
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
             <button className="mini" onClick={() => setScreen("leagues")}>
               Back to Leagues
+            </button>
+            <button className="mini" onClick={() => setScreen("myteam")}>
+              My Team
             </button>
             <button className="mini" onClick={logout}>
               Log out
@@ -1512,9 +1842,7 @@ if (!user) {
                       title={taken ? `Taken by ${info?.name || "someone"}` : "Open"}
                     >
                       <div style={{ fontWeight: 700 }}>{previewSlotLabel(s)}</div>
-                      <div style={{ fontSize: 12, opacity: 0.85 }}>
-                        {taken ? `Taken (${info?.name || "?"})` : "Open"}
-                      </div>
+                      <div style={{ fontSize: 12, opacity: 0.85 }}>{taken ? `Taken (${info?.name || "?"})` : "Open"}</div>
                     </button>
                   );
                 })}
@@ -1557,6 +1885,9 @@ if (!user) {
           <button className="mini" onClick={() => setScreen("leagues")}>
             Back to Leagues
           </button>
+          <button className="mini" onClick={() => setScreen("myteam")}>
+            My Team
+          </button>
           <button className="mini" onClick={logout}>
             Log out
           </button>
@@ -1569,7 +1900,6 @@ if (!user) {
               {started ? (paused ? <span className="pill muted">Paused</span> : null) : <span className="pill muted">Not started</span>}
               {isMyTurn ? <span className="pill">Your turn</span> : null}
             </div>
-            
 
             <div>
               Timer:{" "}
@@ -1693,12 +2023,13 @@ if (!user) {
           </div>
         )}
       </header>
+
       {latestPick && (
-  <div className="draft-ticker">
-    {slotLabel(latestPick.team)} drafted{" "}
-    {playersObj[String(latestPick.playerId)]?.name || "Player"}
-  </div>
-)}
+        <div className="draft-ticker">
+          {slotLabel(latestPick.team)} drafted{" "}
+          {playersObj[String(latestPick.playerId)]?.name || masterPlayersObj[String(latestPick.playerId)]?.name || "Player"}
+        </div>
+      )}
 
       <div className="container">
         <div className={`player-list ${isMyTurn ? "myturn-panel" : ""}`}>
