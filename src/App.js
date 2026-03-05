@@ -231,7 +231,6 @@ useEffect(() => {
   const [seasonWeek, setSeasonWeek] = useState(1);
   const [scoringRules, setScoringRules] = useState(null);
   // reference scoringRules so CI lint doesn’t fail before points are wired in
-  const scoringRulesVersion = scoringRules?.version || 0;
   const [seasonMoveId, setSeasonMoveId] = useState(null);
 
   // local player template object for initial room
