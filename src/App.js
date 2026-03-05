@@ -139,43 +139,6 @@ useEffect(() => {
 
   
   // Load scoring rules (league override -> global standard)
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadRules = async () => {
-      const code = (activeLeagueCode || "").trim().toUpperCase();
-      if (!code) {
-        if (!cancelled) setScoringRules(null);
-        return;
-      }
-
-      try {
-        // 1) League-specific override
-        const leagueSnap = await get(ref(db, `leagues/${code}/season/scoringRules`));
-        if (leagueSnap.exists()) {
-          if (!cancelled) setScoringRules(leagueSnap.val());
-          return;
-        }
-
-        // 2) Global standard fallback
-        const standardSnap = await get(ref(db, `config/scoringRulesStandard`));
-        if (standardSnap.exists()) {
-          if (!cancelled) setScoringRules(standardSnap.val());
-        } else {
-          if (!cancelled) setScoringRules(null);
-        }
-      } catch (err) {
-        console.error("Failed to load scoring rules", err);
-        if (!cancelled) setScoringRules(null);
-      }
-    };
-
-    loadRules();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [activeLeagueCode]);
   const [leagueCodeInput, setLeagueCodeInput] = useState("");
   const [roomCode, setRoomCode] = useState("");
   const [deepLinkStatus, setDeepLinkStatus] = useState("");
@@ -229,7 +192,6 @@ useEffect(() => {
   const [tab, setTab] = useState("draft"); // draft | season
   const [seasonStatus, setSeasonStatus] = useState("");
   const [seasonWeek, setSeasonWeek] = useState(1);
-  const [scoringRules, setScoringRules] = useState(null);
   // reference scoringRules so CI lint doesn’t fail before points are wired in
   const [seasonMoveId, setSeasonMoveId] = useState(null);
 
