@@ -189,6 +189,12 @@ useEffect(() => {
   const [seasonStatus, setSeasonStatus] = useState("");
   const [seasonWeek, setSeasonWeek] = useState(1);
 
+  const weekLabel = (w) => {
+    if (w === 13) return "Semifinals";
+    if (w === 14) return "Final";
+    return weekLabel(w);
+  };
+
   const [seasonMoveId, setSeasonMoveId] = useState(null);
 
   // local player template object for initial room
