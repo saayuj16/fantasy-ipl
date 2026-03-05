@@ -119,7 +119,47 @@ export default function App() {
   const [profileName, setProfileName] = useState("");
   const [authStatus, setAuthStatus] = useState("");
 
+  
+  // Load scoring rules (league override -> global standard)
   useEffect(() => {
+    let cancelled = false;
+
+    const loadRules = async () => {
+      const code = (activeLeagueCode || "").trim().toUpperCase();
+      if (!code) {
+        if (!cancelled) setScoringRules(null);
+        return;
+      }
+
+      try {
+        // 1) League-specific override
+        const leagueSnap = await get(ref(db, `leagues/${code}/season/scoringRules`));
+        if (leagueSnap.exists()) {
+          if (!cancelled) setScoringRules(leagueSnap.val());
+          return;
+        }
+
+        // 2) Global standard fallback
+        const standardSnap = await get(ref(db, `config/scoringRulesStandard`));
+        if (standardSnap.exists()) {
+          if (!cancelled) setScoringRules(standardSnap.val());
+        } else {
+          if (!cancelled) setScoringRules(null);
+        }
+      } catch (err) {
+        console.error("Failed to load scoring rules", err);
+        if (!cancelled) setScoringRules(null);
+      }
+    };
+
+    loadRules();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeLeagueCode]);
+
+useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u || null);
       setAuthLoading(false);
@@ -188,6 +228,7 @@ export default function App() {
   const [tab, setTab] = useState("draft"); // draft | season
   const [seasonStatus, setSeasonStatus] = useState("");
   const [seasonWeek, setSeasonWeek] = useState(1);
+  const [scoringRules, setScoringRules] = useState(null);
   const [seasonMoveId, setSeasonMoveId] = useState(null);
 
   // local player template object for initial room
@@ -1107,7 +1148,156 @@ export default function App() {
   }, [joined, roomPath, roomData, isHost, started, paused, allowAutoPick, secondsLeft]);
 
   // ---------- NEW: FINALIZE DRAFT -> START SEASON ----------
-  const hostFinalizeDraftStartSeason = async () => {
+  
+  // ---------- SEASON: SCHEDULE GENERATOR ----------
+  // Round-robin "circle method" + extend to fixed weeks (12) by flipping home/away on repeats.
+  const generateRegularSeasonSchedule = (teamNames, weeksRegular = 12) => {
+    const teams = (teamNames || []).filter(Boolean).slice(0);
+    if (teams.length < 2) return [];
+
+    const list = teams.slice(0);
+    const hadOdd = list.length % 2 === 1;
+    if (hadOdd) list.push("BYE");
+
+    const n = list.length; // even
+    const rounds = n - 1;
+
+    const fixed = list[0];
+    let rotating = list.slice(1);
+
+    // Base round-robin rounds (circle method)
+    const baseRounds = [];
+    for (let r = 0; r < rounds; r++) {
+      const left = [fixed, ...rotating.slice(0, n / 2 - 1)];
+      const right = rotating.slice(n / 2 - 1).slice().reverse();
+
+      const matchups = [];
+      for (let i = 0; i < n / 2; i++) {
+        const a = left[i];
+        const b = right[i];
+        if (a === "BYE" || b === "BYE") continue;
+
+        // balance home/away within base
+        const home = r % 2 === 0 ? a : b;
+        const away = r % 2 === 0 ? b : a;
+        matchups.push({ home, away });
+      }
+
+      baseRounds.push(matchups);
+
+      // rotate
+      rotating = [rotating[rotating.length - 1], ...rotating.slice(0, rotating.length - 1)];
+    }
+
+    // If base already meets weeksRegular, truncate
+    if (baseRounds.length >= weeksRegular) {
+      return baseRounds.slice(0, weeksRegular).map((m, i) => ({ week: i + 1, matchups: m }));
+    }
+
+    // ----- Smarter extension to fixed weeks (spreads rematches out) -----
+    // We pick which base round to repeat next using a penalty:
+    // - Big penalty if a matchup happened recently (last 2 weeks)
+    // - Smaller penalty for overall repeat count
+    // - Flip home/away on repeat to keep it fair
+    const key = (a, b) => {
+      const x = String(a), y = String(b);
+      return x < y ? `${x}|${y}` : `${y}|${x}`;
+    };
+
+    const playedCount = new Map();   // pairKey -> times played
+    const lastPlayed = new Map();    // pairKey -> last week number
+
+    const out = [];
+    const applyWeek = (weekNum, matchups) => {
+      out.push({ week: weekNum, matchups });
+      for (const mu of matchups) {
+        const k = key(mu.home, mu.away);
+        playedCount.set(k, (playedCount.get(k) || 0) + 1);
+        lastPlayed.set(k, weekNum);
+      }
+    };
+
+    // Seed with base rounds in order first (no duplicates yet)
+    for (let w = 0; w < baseRounds.length; w++) {
+      applyWeek(w + 1, baseRounds[w]);
+    }
+
+    // Now extend remaining weeks
+    while (out.length < weeksRegular) {
+      const weekNum = out.length + 1;
+
+      // Consider each base round as a candidate to repeat next.
+      // We'll flip home/away on repeats with odd repeat index for fairness.
+      let bestIdx = 0;
+      let bestFlip = false;
+      let bestScore = Infinity;
+
+      for (let idx = 0; idx < baseRounds.length; idx++) {
+        // Determine how many times we've already used this round in the extension phase
+        // We'll approximate by using weekNum to alternate flips globally (keeps deterministic).
+        for (const flip of [false, true]) {
+          const cand = flip ? baseRounds[idx].map(({ home, away }) => ({ home: away, away: home })) : baseRounds[idx];
+
+          let score = 0;
+          for (const mu of cand) {
+            const k = key(mu.home, mu.away);
+            const cnt = playedCount.get(k) || 0;
+            const lp = lastPlayed.get(k) || 0;
+
+            // Recent rematch penalties
+            if (lp === weekNum - 1) score += 100; // immediate rematch (avoid)
+            else if (lp === weekNum - 2) score += 30;
+
+            // Repeat count penalty
+            score += cnt * 8;
+
+            // Tiny penalty to keep home/away varied (prefer flipping sometimes)
+            if (flip) score += 0.5;
+          }
+
+          if (score < bestScore) {
+            bestScore = score;
+            bestIdx = idx;
+            bestFlip = flip;
+          }
+        }
+      }
+
+      const chosen = bestFlip
+        ? baseRounds[bestIdx].map(({ home, away }) => ({ home: away, away: home }))
+        : baseRounds[bestIdx];
+
+      applyWeek(weekNum, chosen);
+    }
+
+    return out;
+  };
+
+  const buildPlayoffSchedule = (teamCount) => {
+    // Week 13: semis (top 4)   Week 14: finals
+    if (teamCount >= 4) {
+      return {
+        13: {
+          type: "semifinals",
+          matchups: [
+            { id: "SF1", homeSeed: 1, awaySeed: 4 },
+            { id: "SF2", homeSeed: 2, awaySeed: 3 }
+          ]
+        },
+        14: {
+          type: "final",
+          matchups: [{ id: "F1", homeFrom: "SF1", awayFrom: "SF2" }]
+        }
+      };
+    }
+    // If fewer than 4 teams, fall back to a single final (top 2) in week 14
+    return {
+      14: { type: "final", matchups: [{ id: "F1", homeSeed: 1, awaySeed: 2 }] }
+    };
+  };
+
+
+const hostFinalizeDraftStartSeason = async () => {
     const code = roomCode.trim().toUpperCase();
     if (!code || !isHost) return;
     setSeasonStatus("");
@@ -1154,7 +1344,30 @@ export default function App() {
         };
       });
 
+
+      // Build regular season schedule (weeks 1-12) and playoff placeholders (weeks 13-14)
+      // Only generate once.
+      const scheduleAlready = !!lg?.season?.scheduleGeneratedAt;
+      const teamNames = teamList.map((t) => t.name);
+      const regular = generateRegularSeasonSchedule(teamNames, 12);
+      const playoffs = buildPlayoffSchedule(tc);
+
       const updatesObj = {};
+
+      if (!scheduleAlready) {
+        updatesObj[`leagues/${code}/season/config/weeksRegular`] = 12;
+        updatesObj[`leagues/${code}/season/config/weekSemis`] = 13;
+        updatesObj[`leagues/${code}/season/config/weekFinal`] = 14;
+        updatesObj[`leagues/${code}/season/config/playoffTeams`] = tc >= 4 ? 4 : 2;
+
+        regular.forEach((w) => {
+          updatesObj[`leagues/${code}/season/schedule/${w.week}`] = { type: "regular", matchups: w.matchups };
+        });
+        Object.keys(playoffs).forEach((wk) => {
+          updatesObj[`leagues/${code}/season/schedule/${wk}`] = playoffs[wk];
+        });
+        updatesObj[`leagues/${code}/season/scheduleGeneratedAt`] = Date.now();
+      }
       updatesObj[`leagues/${code}/phase`] = "season";
       updatesObj[`leagues/${code}/season/week`] = lg?.season?.week ?? 1;
       updatesObj[`leagues/${code}/season/teamCount`] = tc;
@@ -1254,6 +1467,81 @@ export default function App() {
       if (String(startersBySlot?.[s.id] || "") === pid) return s.id;
     }
     return null;
+  };
+
+  const placeInSlot = async (playerId, toSlotId) => {
+    const code = (activeLeagueCode || "").trim().toUpperCase();
+    if (!code) return;
+    if (!canEditMyLineup) return setSeasonStatus("You don’t own this team slot in season.");
+
+    const w = seasonWeek;
+    setSeasonStatus("");
+
+    try {
+      await runTransaction(ref(db, `leagues/${code}/season/lineups/${w}/${mySeasonTeamSlot}`), (cur) => {
+        if (cur?.locked) return cur;
+        const { startersBySlot, bench } = normalizeLineup(cur);
+
+        const pid = String(playerId);
+        const role = roleOf(pid);
+        const slot = STARTING_XI_SLOTS.find((s) => s.id === toSlotId);
+        if (!slot || !role || !slot.accepts.includes(role)) return cur;
+
+        // remove from its current slot if any
+        const fromSlot = findPlayerSlot(pid, startersBySlot);
+        if (fromSlot) startersBySlot[fromSlot] = null;
+
+        // remove from bench
+        let nextBench = bench.filter((x) => String(x) !== pid);
+
+        // swap destination occupant to bench
+        const destOcc = startersBySlot[toSlotId];
+        if (destOcc) nextBench = nextBench.concat([destOcc]);
+
+        startersBySlot[toSlotId] = Number.isFinite(Number(pid)) ? Number(pid) : playerId;
+
+        const startersArr = STARTING_XI_SLOTS.map((s) => startersBySlot[s.id]).filter(Boolean);
+
+        return { ...cur, startersBySlot, starters: startersArr, bench: nextBench };
+      });
+
+      setSeasonMoveId(null);
+      showSavedToast("Saved.");
+    } catch (e) {
+      console.error(e);
+      setSeasonStatus("Lineup update failed.");
+    }
+  };
+
+  const sendToBench = async (playerId) => {
+    const code = (activeLeagueCode || "").trim().toUpperCase();
+    if (!code) return;
+    if (!canEditMyLineup) return setSeasonStatus("You don’t own this team slot in season.");
+
+    const w = seasonWeek;
+    setSeasonStatus("");
+
+    try {
+      await runTransaction(ref(db, `leagues/${code}/season/lineups/${w}/${mySeasonTeamSlot}`), (cur) => {
+        if (cur?.locked) return cur;
+        const { startersBySlot, bench } = normalizeLineup(cur);
+        const pid = String(playerId);
+
+        const fromSlot = findPlayerSlot(pid, startersBySlot);
+        if (fromSlot) startersBySlot[fromSlot] = null;
+
+        const nextBench = bench.map(String).includes(pid) ? bench : [...bench, playerId];
+        const startersArr = STARTING_XI_SLOTS.map((s) => startersBySlot[s.id]).filter(Boolean);
+
+        return { ...cur, startersBySlot, starters: startersArr, bench: nextBench };
+      });
+
+      setSeasonMoveId(null);
+      showSavedToast("Saved.");
+    } catch (e) {
+      console.error(e);
+      setSeasonStatus("Lineup update failed.");
+    }
   };
 
   const moveToStarterSlot = async (playerId, toSlotId) => {
@@ -2537,4 +2825,3 @@ export default function App() {
     </div>
   );
 }
-// Note: this file is pretty long but it’s all in one place for ease of development and to avoid over-engineering state management for now. In a more complex app, I’d break this up into multiple components and use something like Zustand or Redux for state management.
