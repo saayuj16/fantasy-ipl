@@ -135,10 +135,6 @@ useEffect(() => {
   // ---------- ROUTING (CUSTOM JOIN LINK) ----------
   const [screen, setScreen] = useState("leagues"); // leagues | draft
   const [activeLeagueCode, setActiveLeagueCode] = useState("");
-
-
-  
-  // Load scoring rules (league override -> global standard)
   const [leagueCodeInput, setLeagueCodeInput] = useState("");
   const [roomCode, setRoomCode] = useState("");
   const [deepLinkStatus, setDeepLinkStatus] = useState("");
@@ -192,7 +188,13 @@ useEffect(() => {
   const [tab, setTab] = useState("draft"); // draft | season
   const [seasonStatus, setSeasonStatus] = useState("");
   const [seasonWeek, setSeasonWeek] = useState(1);
-  // reference scoringRules so CI lint doesn’t fail before points are wired in
+
+  const weekLabel = (w) => {
+    if (w === 13) return "Semifinals";
+    if (w === 14) return "Final";
+    return weekLabel(w);
+  };
+
   const [seasonMoveId, setSeasonMoveId] = useState(null);
 
   // local player template object for initial room
@@ -257,7 +259,7 @@ useEffect(() => {
 
   useEffect(() => {
     const w = Number(activeLeague?.season?.week ?? activeLeague?.seasonWeek ?? 1);
-    setSeasonWeek(clamp(w, 1, 60));
+    setSeasonWeek(clamp(w, 1, 14));
   }, [activeLeague?.season?.week, activeLeague?.seasonWeek]);
 
   useEffect(() => {
@@ -2169,7 +2171,7 @@ const hostFinalizeDraftStartSeason = async () => {
                 <div>
                   <b>Season</b> • Week{" "}
                   <select value={seasonWeek} onChange={(e) => setSeasonWeek(Number(e.target.value))} style={{ marginLeft: 6 }}>
-                    {Array.from({ length: 30 }, (_, i) => i + 1).map((w) => (
+                    {Array.from({ length: 14 }, (_, i) => i + 1).map((w) => (
                       <option key={w} value={w}>
                         {w}
                       </option>
