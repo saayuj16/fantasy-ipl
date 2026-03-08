@@ -545,7 +545,6 @@ export function DraftPage({ leagueCode }) {
   useEffect(() => {
     if (!joined || !roomData || !isHost || !started || paused || !allowAutoPick) return;
     if (secondsLeft === null || secondsLeft > 0 || autopickLockRef.current) return;
-  useEffect(() => {
     if (!joined || !roomData || !isHost || !started || paused || !allowAutoPick) return;
     if (secondsLeft === null || secondsLeft > 0 || autopickLockRef.current) return;
     autopickLockRef.current = true;
