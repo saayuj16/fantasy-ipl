@@ -250,59 +250,71 @@ export default function App() {
           <p>Draft live, manage weekly lineups, and track standings like a broadcast desk.</p>
         </header>
 
-        <div className="auth-card">
-          <button className="google-btn" onClick={loginWithGoogle} type="button">
-            Continue with Google
-          </button>
+        <section className="auth-grid">
+          <div className="auth-benefits panel">
+            <div className="panel-title">Why managers switch to Fantasy IPL HQ</div>
+            <ul>
+              <li>Live draft room with snake order + auto-pick safety.</li>
+              <li>Week-by-week lineup center inspired by ESPN workflows.</li>
+              <li>Instant standings, playoff race, and matchup tracking.</li>
+            </ul>
+          </div>
 
-          {!showEmailLogin ? (
-            <button className="ghost-btn" style={{ marginTop: 10 }} onClick={() => setShowEmailLogin(true)} type="button">
-              Continue with Email
+          <div className="auth-card">
+            <div className="panel-title">Sign in to continue</div>
+            <button className="google-btn" onClick={loginWithGoogle} type="button">
+              Continue with Google
             </button>
-          ) : (
-            <div style={{ marginTop: 16 }}>
-              <div className="auth-switch-row">
-                <button
-                  className={authMode === "login" ? "active" : ""}
-                  onClick={() => setAuthMode("login")}
-                  type="button"
-                >
-                  Login
+
+            {!showEmailLogin ? (
+              <button className="ghost-btn" style={{ marginTop: 10 }} onClick={() => setShowEmailLogin(true)} type="button">
+                Continue with Email
+              </button>
+            ) : (
+              <div style={{ marginTop: 16 }}>
+                <div className="auth-switch-row">
+                  <button
+                    className={authMode === "login" ? "active" : ""}
+                    onClick={() => setAuthMode("login")}
+                    type="button"
+                  >
+                    Login
+                  </button>
+                  <button
+                    className={authMode === "signup" ? "active" : ""}
+                    onClick={() => setAuthMode("signup")}
+                    type="button"
+                  >
+                    Sign Up
+                  </button>
+                </div>
+
+                {authMode === "signup" ? (
+                  <>
+                    <label className="auth-label">Display Name</label>
+                    <input className="search-box" value={profileName} onChange={(e) => setProfileName(e.target.value)} placeholder="Your team manager name" />
+                  </>
+                ) : null}
+
+                <label className="auth-label">Email</label>
+                <input className="search-box" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+
+                <label className="auth-label">Password</label>
+                <input className="search-box" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+
+                <button className="auth-submit" onClick={authMode === "signup" ? createAccount : login} type="button">
+                  {authMode === "signup" ? "Create Account" : "Login"}
                 </button>
-                <button
-                  className={authMode === "signup" ? "active" : ""}
-                  onClick={() => setAuthMode("signup")}
-                  type="button"
-                >
-                  Sign Up
+
+                <button className="mini" style={{ marginTop: 10 }} onClick={() => setShowEmailLogin(false)} type="button">
+                  Back
                 </button>
               </div>
+            )}
 
-              {authMode === "signup" ? (
-                <>
-                  <label style={{ display: "block", marginBottom: 6 }}>Display Name</label>
-                  <input className="search-box" value={profileName} onChange={(e) => setProfileName(e.target.value)} />
-                </>
-              ) : null}
-
-              <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>Email</label>
-              <input className="search-box" value={email} onChange={(e) => setEmail(e.target.value)} />
-
-              <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>Password</label>
-              <input className="search-box" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-
-              <button style={{ marginTop: 14, width: "100%" }} onClick={authMode === "signup" ? createAccount : login} type="button">
-                {authMode === "signup" ? "Create Account" : "Login"}
-              </button>
-
-              <button className="mini" style={{ marginTop: 10 }} onClick={() => setShowEmailLogin(false)} type="button">
-                Back
-              </button>
-            </div>
-          )}
-
-          {authStatus ? <p style={{ marginTop: 12 }}>{authStatus}</p> : null}
-        </div>
+            {authStatus ? <p className="auth-status">{authStatus}</p> : null}
+          </div>
+        </section>
       </div>
     );
   }

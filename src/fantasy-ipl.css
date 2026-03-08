@@ -319,6 +319,10 @@ button.mini,
 }
 
 @media (max-width: 900px) {
+  .auth-grid {
+    grid-template-columns: 1fr;
+  }
+
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -351,4 +355,101 @@ button.mini,
   .slot-grid {
     grid-template-columns: 1fr;
   }
+}
+
+
+.auth-grid {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 12px;
+}
+
+.auth-benefits {
+  padding: 16px;
+}
+
+.auth-benefits ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 10px;
+  line-height: 1.4;
+}
+
+.auth-card {
+  padding: 16px;
+}
+
+.auth-label {
+  display: block;
+  margin-top: 12px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.auth-submit {
+  width: 100%;
+  margin-top: 14px;
+}
+
+.auth-status {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff1f4;
+  border: 1px solid #f7d2dc;
+  color: #88233d;
+}
+
+.muted {
+  opacity: 0.7;
+}
+
+.active-pill {
+  background: var(--accent) !important;
+  color: #fff !important;
+}
+
+.espn-lineup-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.espn-team-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.espn-lineup-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 720px;
+}
+
+.espn-lineup-table th,
+.espn-lineup-table td {
+  border-top: 1px solid #e5eaf2;
+  padding: 9px 8px;
+  text-align: left;
+  font-size: 13px;
+}
+
+.espn-lineup-table thead th {
+  background: #f6f8fc;
+  border-top: 1px solid #d8dfec;
+  font-size: 12px;
+  text-transform: uppercase;
+  color: #55607a;
+}
+
+.espn-lineup-table .totals-row td {
+  font-weight: 800;
+  background: #f3f5fb;
 }
