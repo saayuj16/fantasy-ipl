@@ -66,7 +66,8 @@ function isMobileNow() {
 
 export function DraftPage({ leagueCode }) {
   const user = auth.currentUser;
-  const clientId = user?.uid ?? useMemo(() => makeClientId(), []);
+  const localClientId = useMemo(() => makeClientId(), []);
+  const clientId = user?.uid ?? localClientId;
   const effectiveDisplayName =
     (user?.displayName && user.displayName.trim()) ||
     (user?.email ? user.email.split("@")[0] : "");
