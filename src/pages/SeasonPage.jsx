@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { ref, onValue } from "firebase/database";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ref, onValue, update } from "firebase/database";
 import { db } from "../firebase";
 import { players as allPlayers } from "../players";
 import { subscribeLeague, getWeekSchedule } from "../services/leagueApi";
@@ -7,6 +7,7 @@ import { WeekPicker } from "../components/WeekPicker";
 import { MatchupCard } from "../components/MatchupCard";
 
 const EMPTY_ARR = [];
+const STARTER_COUNT = 11;
 
 function seededWeekScore(playerId, week) {
   const seed = Number(playerId || 0) * 37 + Number(week || 0) * 101;
@@ -27,6 +28,9 @@ export function SeasonPage({ leagueCode }) {
   const [room, setRoom] = useState(null);
   const [week, setWeek] = useState(1);
   const [selectedTeam, setSelectedTeam] = useState("");
+  const [lineupStatus, setLineupStatus] = useState("");
+
+  const code = useMemo(() => (leagueCode || "").trim().toUpperCase(), [leagueCode]);
 
   const playersById = useMemo(() => {
     const map = new Map();
@@ -37,14 +41,13 @@ export function SeasonPage({ leagueCode }) {
   useEffect(() => subscribeLeague(db, leagueCode, setLeague), [leagueCode]);
 
   useEffect(() => {
-    const code = (leagueCode || "").trim().toUpperCase();
     if (!code) {
       setRoom(null);
       return;
     }
     const unsub = onValue(ref(db, `rooms/${code}`), (snap) => setRoom(snap.val() || null));
     return () => unsub();
-  }, [leagueCode]);
+  }, [code]);
 
   const scheduleWeek = useMemo(() => getWeekSchedule(league, week), [league, week]);
 
@@ -82,35 +85,113 @@ export function SeasonPage({ leagueCode }) {
     [teams, selectedTeam]
   );
 
+  const rosterIds = useMemo(() => {
+    const fromSeason = league?.season?.rostersByTeam?.[selectedTeam]?.squadIds;
+    const fromRoom = selectedTeamData?.squadIds;
+    return Array.isArray(fromSeason) ? fromSeason : Array.isArray(fromRoom) ? fromRoom : EMPTY_ARR;
+  }, [league?.season?.rostersByTeam, selectedTeam, selectedTeamData]);
+
+  const savedLineup = useMemo(
+    () => league?.season?.lineups?.[String(week)]?.[selectedTeam] || null,
+    [league?.season?.lineups, selectedTeam, week]
+  );
+
+  const currentSeasonWeek = Number(league?.season?.week || 1);
+  const isLockedWeek = week < currentSeasonWeek || !!savedLineup?.locked;
+
   const lineupRows = useMemo(() => {
-    const ids = selectedTeamData?.squadIds || [];
-    const pl = ids
+    const roster = rosterIds
       .map((id) => ({ id, ...(playersById.get(String(id)) || { name: `Player ${id}`, role: "BAT" }) }))
       .filter(Boolean);
 
-    const starters = pl.slice(0, 11).map((p, idx) => ({
-      slot: roleSlot(p.role, idx),
-      name: p.name,
-      role: p.role,
-      weekPoints: seededWeekScore(p.id, week),
-      seasonPoints: seededWeekScore(p.id, week) * Math.max(week, 1)
-    }));
+    const fallbackStarters = roster.slice(0, STARTER_COUNT).map((p) => String(p.id));
+    const starterSet = new Set((savedLineup?.starters || fallbackStarters).map(String));
 
-    const bench = pl.slice(11).map((p) => ({
+    const starters = [];
+    const bench = [];
+
+    roster.forEach((p) => {
+      const row = {
+        id: p.id,
+        name: p.name,
+        role: p.role,
+        isStarter: starterSet.has(String(p.id)),
+        weekPoints: seededWeekScore(p.id, week),
+        seasonPoints: seededWeekScore(p.id, week) * Math.max(week, 1)
+      };
+      if (row.isStarter) starters.push(row);
+      else bench.push(row);
+    });
+
+    const startersWithSlots = starters.map((row, idx) => ({ ...row, slot: roleSlot(row.role, idx) }));
+    const benchRows = bench.map((row) => ({
+      ...row,
       slot: "Bench",
-      name: p.name,
-      role: p.role,
-      weekPoints: seededWeekScore(p.id, week) * 0.65,
-      seasonPoints: seededWeekScore(p.id, week) * Math.max(week, 1) * 0.72
+      weekPoints: row.weekPoints * 0.65,
+      seasonPoints: row.seasonPoints * 0.72
     }));
 
-    return [...starters, ...bench];
-  }, [playersById, selectedTeamData, week]);
+    return [...startersWithSlots, ...benchRows];
+  }, [playersById, rosterIds, savedLineup?.starters, week]);
 
-  const starterTotal = lineupRows
-    .filter((r) => r.slot !== "Bench")
-    .reduce((acc, r) => acc + Number(r.weekPoints || 0), 0)
-    .toFixed(2);
+  const starterIds = useMemo(
+    () => lineupRows.filter((r) => r.isStarter).map((r) => String(r.id)),
+    [lineupRows]
+  );
+
+  const starterTotal = useMemo(
+    () => lineupRows.filter((r) => r.isStarter).reduce((acc, r) => acc + Number(r.weekPoints || 0), 0).toFixed(2),
+    [lineupRows]
+  );
+
+  const saveLineup = useCallback(
+    async (nextStarterIds) => {
+      if (!code || !selectedTeam) return;
+
+      const starters = Array.from(new Set(nextStarterIds.map(String)));
+      const bench = rosterIds.map(String).filter((id) => !starters.includes(id));
+      const startersBySlot = {};
+
+      starters.forEach((id, idx) => {
+        const p = playersById.get(String(id));
+        startersBySlot[roleSlot(p?.role || "BAT", idx)] = id;
+      });
+
+      await update(ref(db, `leagues/${code}/season/lineups/${week}/${selectedTeam}`), {
+        starters,
+        bench,
+        startersBySlot,
+        locked: false,
+        lockedAt: 0,
+        lastSavedAt: Date.now()
+      });
+    },
+    [code, playersById, rosterIds, selectedTeam, week]
+  );
+
+  const toggleStarter = async (playerId) => {
+    if (isLockedWeek) {
+      setLineupStatus("This week is locked. You can no longer edit this lineup.");
+      return;
+    }
+
+    const id = String(playerId);
+    const isInStarters = starterIds.includes(id);
+
+    if (!isInStarters && starterIds.length >= STARTER_COUNT) {
+      setLineupStatus(`Max ${STARTER_COUNT} starters allowed. Move someone to bench first.`);
+      return;
+    }
+
+    const nextStarters = isInStarters ? starterIds.filter((x) => x !== id) : [...starterIds, id];
+
+    try {
+      await saveLineup(nextStarters);
+      setLineupStatus("Lineup saved.");
+    } catch (e) {
+      setLineupStatus(e?.message || "Failed to save lineup.");
+    }
+  };
 
   return (
     <div>
@@ -181,8 +262,8 @@ export function SeasonPage({ leagueCode }) {
                     <td>{row.name}</td>
                     <td>{row.role}</td>
                     <td>
-                      <button type="button" className="mini">
-                        Move
+                      <button type="button" className="mini" onClick={() => toggleStarter(row.id)} disabled={isLockedWeek}>
+                        {row.isStarter ? "Bench" : "Start"}
                       </button>
                     </td>
                     <td>{Number(row.weekPoints).toFixed(1)}</td>
@@ -192,10 +273,11 @@ export function SeasonPage({ leagueCode }) {
                 <tr className="totals-row">
                   <td colSpan="4">Starter Total</td>
                   <td>{starterTotal}</td>
-                  <td>—</td>
+                  <td>{isLockedWeek ? "Locked" : "Editable"}</td>
                 </tr>
               </tbody>
             </table>
+            {lineupStatus ? <div className="auth-status" style={{ marginTop: 10 }}>{lineupStatus}</div> : null}
           </div>
         ) : null}
       </div>
