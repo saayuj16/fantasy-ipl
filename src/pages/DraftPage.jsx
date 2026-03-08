@@ -102,7 +102,6 @@ export function DraftPage({ leagueCode }) {
     return obj;
   }, []);
 
-  const roomCode = leagueCode;
 
   useEffect(() => {
     const code = (leagueCode || "").trim().toUpperCase();
@@ -860,7 +859,6 @@ export function DraftPage({ leagueCode }) {
           </div>
 
           {filteredPlayers.map((p) => {
-            const disabled = !isMyTurn || (myDeficits[p.role] ?? 0) <= 0 && (myTeam?.squadIds?.length ?? 0) < MAX_SQUAD ? false : false;
             return (
               <div key={p.id} className="player-card">
                 <div>
