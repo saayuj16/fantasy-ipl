@@ -68,3 +68,41 @@ This section has moved here: [https://facebook.github.io/create-react-app/docs/d
 ### `npm run build` fails to minify
 
 This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+
+
+## Testing this app
+
+Use this quick flow before shipping changes:
+
+1. Install dependencies
+
+```bash
+npm install
+```
+
+2. Run the app locally
+
+```bash
+npm start
+```
+
+3. Run tests once (non-watch mode)
+
+```bash
+npm test -- --watchAll=false
+```
+
+4. Run a production build check
+
+```bash
+npm run build
+```
+
+### Manual verification checklist
+
+- Sign in with Google and email/password
+- Create a league with team + timer settings
+- Join a league by code
+- Open a league from **My Leagues**
+- Switch between Draft / Season / Standings tabs
+- Verify layout on desktop and mobile widths
