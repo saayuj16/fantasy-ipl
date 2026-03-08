@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ref, onValue, update } from "firebase/database";
+import { auth } from "../firebase";
 import { db } from "../firebase";
 import { players as allPlayers } from "../players";
 import { subscribeLeague, getWeekSchedule } from "../services/leagueApi";
@@ -29,8 +30,11 @@ export function SeasonPage({ leagueCode }) {
   const [week, setWeek] = useState(1);
   const [selectedTeam, setSelectedTeam] = useState("");
   const [lineupStatus, setLineupStatus] = useState("");
+  const [weekStatus, setWeekStatus] = useState("");
 
   const code = useMemo(() => (leagueCode || "").trim().toUpperCase(), [leagueCode]);
+  const currentUid = auth.currentUser?.uid || "";
+  const isHost = !!currentUid && currentUid === (league?.ownerUid || "");
 
   const playersById = useMemo(() => {
     const map = new Map();
@@ -193,6 +197,62 @@ export function SeasonPage({ leagueCode }) {
     }
   };
 
+  const teamScoreByName = useMemo(() => {
+    const out = {};
+    const lineupsByTeam = league?.season?.lineups?.[String(week)] || {};
+    teams.forEach((team) => {
+      const teamName = team.name;
+      const roster =
+        league?.season?.rostersByTeam?.[teamName]?.squadIds ||
+        team?.squadIds ||
+        EMPTY_ARR;
+      const starters = lineupsByTeam?.[teamName]?.starters || roster.slice(0, STARTER_COUNT);
+      let total = 0;
+      starters.forEach((id) => {
+        total += seededWeekScore(id, week);
+      });
+      out[teamName] = Number(total.toFixed(2));
+    });
+    return out;
+  }, [league?.season?.lineups, league?.season?.rostersByTeam, teams, week]);
+
+  const finalizeWeekScores = async () => {
+    if (!isHost) {
+      setWeekStatus("Only the league host can finalize weekly matchup scores.");
+      return;
+    }
+    if (!code) return;
+
+    const ms = scheduleWeek?.matchups || EMPTY_ARR;
+    if (!ms.length) {
+      setWeekStatus("No matchups found for this week.");
+      return;
+    }
+
+    try {
+      const updatesObj = {};
+      ms.forEach((m, idx) => {
+        const home = m.home ?? m.homeTeam ?? null;
+        const away = m.away ?? m.awayTeam ?? null;
+        if (!home || !away) return;
+        const hp = teamScoreByName[home] ?? 0;
+        const ap = teamScoreByName[away] ?? 0;
+        updatesObj[`leagues/${code}/season/schedule/${week}/matchups/${idx}/homePoints`] = hp;
+        updatesObj[`leagues/${code}/season/schedule/${week}/matchups/${idx}/awayPoints`] = ap;
+      });
+
+      updatesObj[`leagues/${code}/season/lastFinalizedWeek`] = week;
+      updatesObj[`leagues/${code}/season/lastFinalizedAt`] = Date.now();
+      updatesObj[`leagues/${code}/season/week`] = Math.max(Number(league?.season?.week || 1), week + 1);
+
+      await update(ref(db), updatesObj);
+      setWeekStatus(`Week ${week} finalized. Matchup scores saved.`);
+    } catch (e) {
+      setWeekStatus(e?.message || "Failed to finalize week.");
+    }
+  };
+
+
   return (
     <div>
       <div className="panel" style={{ padding: 16 }}>
@@ -224,6 +284,14 @@ export function SeasonPage({ leagueCode }) {
           <div style={{ fontWeight: 800, fontSize: 18 }}>Lineup Center</div>
           <div className="muted">Week {week} • ESPN style roster view</div>
         </div>
+
+        <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <button type="button" className="primary" onClick={finalizeWeekScores} disabled={!isHost || !scheduleWeek}>
+            Finalize Week {week}
+          </button>
+          <span className="muted">Host-only: writes matchup points and advances season week.</span>
+        </div>
+        {weekStatus ? <div className="auth-status" style={{ marginTop: 10 }}>{weekStatus}</div> : null}
 
         <div className="espn-team-tabs" style={{ marginTop: 10 }}>
           {teams.length === 0 ? (
