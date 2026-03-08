@@ -453,3 +453,89 @@ button.mini,
   font-weight: 800;
   background: #f3f5fb;
 }
+
+
+.draft-layout {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr) 280px;
+  gap: 12px;
+  align-items: start;
+}
+
+.draft-side,
+.draft-board,
+.draft-picks {
+  padding: 12px;
+}
+
+.roster-mini-table {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.roster-mini-table > div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.draft-roster-list {
+  display: grid;
+  gap: 6px;
+  max-height: 460px;
+  overflow: auto;
+}
+
+.roster-row {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  background: #f9fbff;
+  font-size: 13px;
+}
+
+.draft-board-head {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.draft-player-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 520px;
+}
+
+.draft-player-table th,
+.draft-player-table td {
+  border-top: 1px solid #e5eaf2;
+  padding: 8px;
+  text-align: left;
+  font-size: 13px;
+}
+
+.draft-player-table thead th {
+  background: #f6f8fc;
+  border-top: 1px solid #d8dfec;
+  font-size: 12px;
+  color: #55607a;
+}
+
+@media (max-width: 1100px) {
+  .draft-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .draft-picks,
+  .draft-side {
+    order: 2;
+  }
+
+  .draft-board {
+    order: 1;
+  }
+}

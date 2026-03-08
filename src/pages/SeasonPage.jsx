@@ -6,6 +6,8 @@ import { subscribeLeague, getWeekSchedule } from "../services/leagueApi";
 import { WeekPicker } from "../components/WeekPicker";
 import { MatchupCard } from "../components/MatchupCard";
 
+const EMPTY_ARR = [];
+
 function seededWeekScore(playerId, week) {
   const seed = Number(playerId || 0) * 37 + Number(week || 0) * 101;
   const base = 18 + (seed % 42);
@@ -63,7 +65,7 @@ export function SeasonPage({ leagueCode }) {
     return "Regular Season";
   }, [scheduleWeek]);
 
-  const teams = room?.teams || [];
+  const teams = useMemo(() => room?.teams || EMPTY_ARR, [room?.teams]);
 
   useEffect(() => {
     if (!teams.length) {

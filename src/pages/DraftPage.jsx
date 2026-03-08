@@ -838,112 +838,155 @@ export function DraftPage({ leagueCode }) {
         </div>
       ) : null}
 
-      <div className="container" style={{ marginTop: 16 }}>
-        <div className="player-list">
-          <h2>Available Players</h2>
-
-          <div className="controls" style={{ gap: 8, flexWrap: "wrap" }}>
-            <input className="search-box" placeholder="Search players..." value={search} onChange={(e) => setSearch(e.target.value)} />
-            <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
-              {ROLE_OPTIONS.map((r) => (<option key={r} value={r}>{r}</option>))}
-            </select>
-            <select value={sortMode} onChange={(e) => setSortMode(e.target.value)}>
-              <option value="AZ">A–Z</option>
-              <option value="ROLE">Role</option>
-              <option value="NEED">Need</option>
-            </select>
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <input type="checkbox" checked={needOnly} onChange={(e) => setNeedOnly(e.target.checked)} />
-              Need only
-            </label>
+      <div className="draft-layout" style={{ marginTop: 16 }}>
+        <aside className="draft-side panel">
+          <h3 style={{ marginTop: 0 }}>Roster • {slotLabel(teamSlot)}</h3>
+          <div style={{ fontSize: 13, opacity: 0.8, marginBottom: 10 }}>
+            {(myTeam?.squadIds?.length ?? 0)}/{MAX_SQUAD} picked
           </div>
-
-          {filteredPlayers.map((p) => {
-            return (
-              <div key={p.id} className="player-card">
-                <div>
-                  <strong>{p.name}</strong> <span style={{ opacity: 0.7 }}>({p.role})</span>
-                </div>
-                <button onClick={() => draftPlayer(p.id)} disabled={!isMyTurn}>
-                  Draft
-                </button>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="teams">
-          <div className="team-card" style={{ marginBottom: 14 }}>
-            <div className="card-head">
-              <h3 style={{ margin: 0 }}>Draft History</h3>
-              <button className="mini" onClick={() => setHistoryOpen((v) => !v)}>
-                {historyOpen ? "Hide" : "Show"}
-              </button>
-            </div>
-            {historyOpen ? (
-              <div className="history">
-                {history.length === 0 ? (
-                  <div style={{ opacity: 0.7 }}>No picks yet.</div>
-                ) : (
-                  history.map((pk) => {
-                    const pl = playersObj[String(pk.playerId)];
-                    const teamName = slotLabel(pk.team);
-                    return (
-                      <div key={`${pk.ts}-${pk.team}-${pk.playerId}`} className="history-row">
-                        <span className="history-left">
-                          <b>#{pk.overall}</b> {teamName}
-                        </span>
-                        <span className="history-right">
-                          {pl ? pl.name : `#${pk.playerId}`}
-                          {pk.auto ? <span className="pill muted">AUTO</span> : null}
-                        </span>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+          <div className="roster-mini-table">
+            <div><b>BAT</b> <span>{myCounts.BAT}/{ROLE_LIMITS.BAT}</span></div>
+            <div><b>BOWL</b> <span>{myCounts.BOWL}/{ROLE_LIMITS.BOWL}</span></div>
+            <div><b>AR</b> <span>{myCounts.ALLROUND}/{ROLE_LIMITS.ALLROUND}</span></div>
+            <div><b>WK</b> <span>{myCounts.WK}/{ROLE_LIMITS.WK}</span></div>
+          </div>
+          <div className="draft-roster-list">
+            {(myTeam?.squadIds || EMPTY_ARR).length === 0 ? (
+              <div style={{ opacity: 0.7 }}>No players drafted yet.</div>
             ) : (
-              <div style={{ opacity: 0.75, fontSize: 13 }}>History hidden.</div>
+              (myTeam?.squadIds || EMPTY_ARR).map((id) => {
+                const pl = playerById.get(String(id)) || playersObj[String(id)];
+                return (
+                  <div key={`my-${id}`} className="roster-row">
+                    <span>{pl ? pl.name : `Player ${id}`}</span>
+                    <span style={{ opacity: 0.7 }}>{pl?.role || ""}</span>
+                  </div>
+                );
+              })
             )}
           </div>
+        </aside>
 
-          {teams.map((team) => {
-            const { counts, total } = computeTeamCounts(team);
-            const isOnClock = team.name === expectedTeam;
-            const collapsed = isTeamCollapsed(team.name);
+        <section className="draft-board panel">
+          <div className="draft-board-head">
+            <h2 style={{ margin: 0 }}>Players</h2>
+            <div className="controls" style={{ gap: 8, flexWrap: "wrap" }}>
+              <input className="search-box" placeholder="Search players..." value={search} onChange={(e) => setSearch(e.target.value)} />
+              <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+                {ROLE_OPTIONS.map((r) => (<option key={r} value={r}>{r}</option>))}
+              </select>
+              <select value={sortMode} onChange={(e) => setSortMode(e.target.value)}>
+                <option value="AZ">A–Z</option>
+                <option value="ROLE">Role</option>
+                <option value="NEED">Need</option>
+              </select>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <input type="checkbox" checked={needOnly} onChange={(e) => setNeedOnly(e.target.checked)} />
+                Need only
+              </label>
+            </div>
+          </div>
 
-            return (
-              <div key={team.name} className={`team-card ${isOnClock ? "current-turn" : ""}`}>
-                <div className="card-head">
-                  <h3 style={{ margin: 0 }}>
-                    {slotLabel(team.name)} ({total}/{MAX_SQUAD}) {isOnClock ? "(on clock)" : ""}
-                  </h3>
-                  <button className="mini" onClick={() => toggleTeamCollapse(team.name)}>
-                    {collapsed ? "Expand" : "Collapse"}
-                  </button>
+          <div style={{ overflowX: "auto" }}>
+            <table className="draft-player-table">
+              <thead>
+                <tr>
+                  <th>RK</th>
+                  <th>Player</th>
+                  <th>Role</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredPlayers.map((p, idx) => (
+                  <tr key={p.id}>
+                    <td>{idx + 1}</td>
+                    <td>{p.name}</td>
+                    <td>{p.role}</td>
+                    <td>
+                      <button onClick={() => draftPlayer(p.id)} disabled={!isMyTurn} className="mini">
+                        Draft
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="teams" style={{ marginTop: 12 }}>
+            {teams.map((team) => {
+              const { counts, total } = computeTeamCounts(team);
+              const isOnClock = team.name === expectedTeam;
+              const collapsed = isTeamCollapsed(team.name);
+
+              return (
+                <div key={team.name} className={`team-card ${isOnClock ? "current-turn" : ""}`}>
+                  <div className="card-head">
+                    <h3 style={{ margin: 0 }}>
+                      {slotLabel(team.name)} ({total}/{MAX_SQUAD}) {isOnClock ? "(on clock)" : ""}
+                    </h3>
+                    <button className="mini" onClick={() => toggleTeamCollapse(team.name)}>
+                      {collapsed ? "Expand" : "Collapse"}
+                    </button>
+                  </div>
+
+                  <p style={{ marginTop: 8 }}>
+                    BAT: {counts.BAT}/{ROLE_LIMITS.BAT} | BOWL: {counts.BOWL}/{ROLE_LIMITS.BOWL} | ALLROUND: {counts.ALLROUND}/{ROLE_LIMITS.ALLROUND} | WK:{" "}
+                    {counts.WK}/{ROLE_LIMITS.WK}
+                  </p>
+
+                  {!collapsed ? (
+                    (team.squadIds || EMPTY_ARR).map((id) => {
+                      const pl = playerById.get(String(id)) || playersObj[String(id)];
+                      return (
+                        <div key={`${team.name}-${id}`} className="player-card drafted">
+                          {pl ? `${pl.name} (${pl.role})` : `Player ${id}`}
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div style={{ opacity: 0.75, fontSize: 13 }}>Tap expand to view roster.</div>
+                  )}
                 </div>
+              );
+            })}
+          </div>
+        </section>
 
-                <p style={{ marginTop: 8 }}>
-                  BAT: {counts.BAT}/{ROLE_LIMITS.BAT} | BOWL: {counts.BOWL}/{ROLE_LIMITS.BOWL} | ALLROUND: {counts.ALLROUND}/{ROLE_LIMITS.ALLROUND} | WK:{" "}
-                  {counts.WK}/{ROLE_LIMITS.WK}
-                </p>
-
-                {!collapsed ? (
-                  (team.squadIds || EMPTY_ARR).map((id) => {
-                    const pl = playerById.get(String(id)) || playersObj[String(id)];
-                    return (
-                      <div key={`${team.name}-${id}`} className="player-card drafted">
-                        {pl ? `${pl.name} (${pl.role})` : `Player ${id}`}
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div style={{ opacity: 0.75, fontSize: 13 }}>Tap expand to view roster.</div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <aside className="draft-picks panel">
+          <div className="card-head">
+            <h3 style={{ margin: 0 }}>Picks</h3>
+            <button className="mini" onClick={() => setHistoryOpen((v) => !v)}>
+              {historyOpen ? "Hide" : "Show"}
+            </button>
+          </div>
+          {historyOpen ? (
+            <div className="history" style={{ marginTop: 10 }}>
+              {history.length === 0 ? (
+                <div style={{ opacity: 0.7 }}>No picks yet.</div>
+              ) : (
+                history.map((pk) => {
+                  const pl = playersObj[String(pk.playerId)];
+                  const teamName = slotLabel(pk.team);
+                  return (
+                    <div key={`${pk.ts}-${pk.team}-${pk.playerId}`} className="history-row">
+                      <span className="history-left">
+                        <b>#{pk.overall}</b> {teamName}
+                      </span>
+                      <span className="history-right">
+                        {pl ? pl.name : `#${pk.playerId}`}
+                        {pk.auto ? <span className="pill muted">AUTO</span> : null}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : (
+            <div style={{ opacity: 0.75, fontSize: 13, marginTop: 8 }}>History hidden.</div>
+          )}
+        </aside>
       </div>
 
       {status ? (
