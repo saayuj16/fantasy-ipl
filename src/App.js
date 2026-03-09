@@ -13,6 +13,7 @@ import {
 } from "firebase/auth";
 
 import { DraftPage } from "./pages/DraftPage";
+import { DraftRecapPage } from "./pages/DraftRecapPage";
 import { SeasonPage } from "./pages/SeasonPage";
 import { StandingsPage } from "./pages/StandingsPage";
 import { TopNav } from "./components/TopNav";
@@ -361,6 +362,14 @@ export default function App() {
               placeholder="Enter league code"
               className="code"
             />
+            {myLeagueCodes.length > 0 ? (
+              <select value={normalizedCode || ""} onChange={(e) => openLeague(e.target.value)} style={{ minWidth: 180 }}>
+                <option value="">Quick switch league</option>
+                {myLeagueCodes.map((code) => (
+                  <option key={code} value={code}>{code} — {leaguesByCode[code]?.name || "League"}</option>
+                ))}
+              </select>
+            ) : null}
             <button className="primary" onClick={() => openLeague()} disabled={!leagueCodeInput.trim()} type="button">
               Open
             </button>
@@ -442,7 +451,7 @@ export default function App() {
         <>
           <TopNav tab={tab} setTab={setTab} disabled={!normalizedCode} />
           {tab === "draft" ? (
-            <DraftPage leagueCode={normalizedCode} />
+            activeLeague?.phase === "season" ? <DraftRecapPage leagueCode={normalizedCode} /> : <DraftPage leagueCode={normalizedCode} />
           ) : tab === "season" ? (
             <SeasonPage leagueCode={normalizedCode} />
           ) : (
