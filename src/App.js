@@ -1,4 +1,3 @@
-// src/App.js
 import React, { useEffect, useMemo, useState } from "react";
 import "./fantasy-ipl.css";
 import { db, auth } from "./firebase";
@@ -14,6 +13,7 @@ import {
 } from "firebase/auth";
 
 import { DraftPage } from "./pages/DraftPage";
+import { DraftRecapPage } from "./pages/DraftRecapPage";
 import { SeasonPage } from "./pages/SeasonPage";
 import { StandingsPage } from "./pages/StandingsPage";
 import { TopNav } from "./components/TopNav";
@@ -39,63 +39,6 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [authStatus, setAuthStatus] = useState("");
 
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
-      setUser(u || null);
-      setAuthLoading(false);
-    });
-    return () => unsub();
-  }, []);
-
-  const effectiveDisplayName =
-    (user?.displayName && user.displayName.trim()) ||
-    (user?.email ? user.email.split("@")[0] : "");
-
-  const loginWithGoogle = async () => {
-    setAuthStatus("");
-    try {
-      const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
-    } catch (e) {
-      setAuthStatus(e?.message || "Google sign-in failed.");
-    }
-  };
-
-  const login = async () => {
-    setAuthStatus("");
-    try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
-    } catch (e) {
-      setAuthStatus(e?.message || "Login failed.");
-    }
-  };
-
-  const createAccount = async () => {
-    setAuthStatus("");
-    try {
-      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-      if (profileName.trim()) {
-        await updateProfile(cred.user, { displayName: profileName.trim() });
-      }
-    } catch (e) {
-      setAuthStatus(e?.message || "Signup failed.");
-    }
-  };
-
-  const logout = async () => {
-    try {
-      await signOut(auth);
-      setLeagueCodeInput("");
-      setActiveLeagueCode("");
-      setLeagueStatus("");
-      setTab("draft");
-      setMyLeagueCodes([]);
-      setLeaguesByCode({});
-    } catch {
-      // ignore
-    }
-  };
-
   const [leagueCodeInput, setLeagueCodeInput] = useState("");
   const [activeLeagueCode, setActiveLeagueCode] = useState("");
   const [tab, setTab] = useState("draft");
@@ -108,7 +51,25 @@ export default function App() {
   const [myLeagueCodes, setMyLeagueCodes] = useState([]);
   const [leaguesByCode, setLeaguesByCode] = useState({});
 
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setUser(u || null);
+      setAuthLoading(false);
+    });
+    return () => unsub();
+  }, []);
+
+  const effectiveDisplayName =
+    (user?.displayName && user.displayName.trim()) ||
+    (user?.email ? user.email.split("@")[0] : "");
+
   const normalizedCode = useMemo(() => activeLeagueCode.trim().toUpperCase(), [activeLeagueCode]);
+  const activeLeague = leaguesByCode[normalizedCode] || null;
+  const activeMemberCount = Object.keys(activeLeague?.members || {}).length;
+  const draftReadyLeagues = myLeagueCodes.filter((code) => {
+    const phase = leaguesByCode[code]?.phase;
+    return phase === "draft" || !phase;
+  }).length;
 
   useEffect(() => {
     if (!user?.uid) {
@@ -149,12 +110,57 @@ export default function App() {
     };
   }, [myLeagueCodes]);
 
+  const loginWithGoogle = async () => {
+    setAuthStatus("");
+    try {
+      const provider = new GoogleAuthProvider();
+      await signInWithPopup(auth, provider);
+    } catch (e) {
+      setAuthStatus(e?.message || "Google sign-in failed.");
+    }
+  };
+
+  const login = async () => {
+    setAuthStatus("");
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+    } catch (e) {
+      setAuthStatus(e?.message || "Login failed.");
+    }
+  };
+
+  const createAccount = async () => {
+    setAuthStatus("");
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      if (profileName.trim()) {
+        await updateProfile(cred.user, { displayName: profileName.trim() });
+      }
+    } catch (e) {
+      setAuthStatus(e?.message || "Signup failed.");
+    }
+  };
+
   const openLeague = (codeRaw) => {
     const code = (codeRaw || leagueCodeInput).trim().toUpperCase();
     if (!code) return;
     setActiveLeagueCode(code);
     setLeagueCodeInput(code);
     setTab("draft");
+  };
+
+  const logout = async () => {
+    try {
+      await signOut(auth);
+      setLeagueCodeInput("");
+      setActiveLeagueCode("");
+      setLeagueStatus("");
+      setTab("draft");
+      setMyLeagueCodes([]);
+      setLeaguesByCode({});
+    } catch {
+      // ignore
+    }
   };
 
   const joinLeague = async () => {
@@ -228,10 +234,10 @@ export default function App() {
 
   if (authLoading) {
     return (
-      <div className="App">
-        <header>
-          <h1>Fantasy IPL</h1>
-          <p>Loading...</p>
+      <div className="espn-shell">
+        <header className="masthead">
+          <h1>Fantasy IPL HQ</h1>
+          <p>Loading your club dashboard...</p>
         </header>
       </div>
     );
@@ -239,25 +245,35 @@ export default function App() {
 
   if (!user) {
     return (
-      <div className="App">
-        <header>
-          <h1>Fantasy IPL</h1>
-          <p>Sign in to create or join leagues.</p>
+      <div className="espn-shell">
+        <header className="masthead auth-hero">
+          <h1>Fantasy IPL HQ</h1>
+          <p>Draft live, manage weekly lineups, and track standings like a broadcast desk.</p>
         </header>
 
-        <div className="container" style={{ display: "block" }}>
-          <div className="player-list" style={{ maxWidth: 520, margin: "0 auto" }}>
+        <section className="auth-grid">
+          <div className="auth-benefits panel">
+            <div className="panel-title">Why managers switch to Fantasy IPL HQ</div>
+            <ul>
+              <li>Live draft room with snake order + auto-pick safety.</li>
+              <li>Week-by-week lineup center inspired by ESPN workflows.</li>
+              <li>Instant standings, playoff race, and matchup tracking.</li>
+            </ul>
+          </div>
+
+          <div className="auth-card">
+            <div className="panel-title">Sign in to continue</div>
             <button className="google-btn" onClick={loginWithGoogle} type="button">
               Continue with Google
             </button>
 
             {!showEmailLogin ? (
-              <button style={{ marginTop: 10 }} onClick={() => setShowEmailLogin(true)} type="button">
+              <button className="ghost-btn" style={{ marginTop: 10 }} onClick={() => setShowEmailLogin(true)} type="button">
                 Continue with Email
               </button>
             ) : (
               <div style={{ marginTop: 16 }}>
-                <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+                <div className="auth-switch-row">
                   <button
                     className={authMode === "login" ? "active" : ""}
                     onClick={() => setAuthMode("login")}
@@ -276,18 +292,18 @@ export default function App() {
 
                 {authMode === "signup" ? (
                   <>
-                    <label style={{ display: "block", marginBottom: 6 }}>Display Name</label>
-                    <input className="search-box" value={profileName} onChange={(e) => setProfileName(e.target.value)} />
+                    <label className="auth-label">Display Name</label>
+                    <input className="search-box" value={profileName} onChange={(e) => setProfileName(e.target.value)} placeholder="Your team manager name" />
                   </>
                 ) : null}
 
-                <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>Email</label>
-                <input className="search-box" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <label className="auth-label">Email</label>
+                <input className="search-box" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
 
-                <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>Password</label>
-                <input className="search-box" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <label className="auth-label">Password</label>
+                <input className="search-box" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
 
-                <button style={{ marginTop: 14 }} onClick={authMode === "signup" ? createAccount : login} type="button">
+                <button className="auth-submit" onClick={authMode === "signup" ? createAccount : login} type="button">
                   {authMode === "signup" ? "Create Account" : "Login"}
                 </button>
 
@@ -297,111 +313,131 @@ export default function App() {
               </div>
             )}
 
-            {authStatus ? <p style={{ marginTop: 10 }}>{authStatus}</p> : null}
+            {authStatus ? <p className="auth-status">{authStatus}</p> : null}
           </div>
-        </div>
+        </section>
       </div>
     );
   }
 
   return (
-    <div className="app">
-      <div className="top">
-        <div className="title">Fantasy IPL</div>
-
-        <div className="join" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <input
-            value={leagueCodeInput}
-            onChange={(e) => setLeagueCodeInput(e.target.value)}
-            placeholder="Enter league code"
-            className="code"
-          />
-          <button className="primary" onClick={() => openLeague()} disabled={!leagueCodeInput.trim()} type="button">
-            Open League
-          </button>
-          <button onClick={joinLeague} disabled={!leagueCodeInput.trim()} type="button">
-            Join League
-          </button>
-          <button className="mini" onClick={logout} type="button">
-            Sign out
-          </button>
-          <span className="muted" style={{ marginLeft: 6 }}>
-            {effectiveDisplayName || "Signed in"}
-          </span>
-          {normalizedCode ? <span className="muted">League: {normalizedCode}</span> : null}
+    <div className="espn-shell">
+      <header className="masthead app-masthead">
+        <div>
+          <div className="kicker">IPL Fantasy Network</div>
+          <h1>League Command Center</h1>
+          <p>Welcome back, {effectiveDisplayName || "Manager"}.</p>
         </div>
-      </div>
+        <button className="mini" onClick={logout} type="button">
+          Sign out
+        </button>
+      </header>
 
-      <div className="panel" style={{ padding: 16, marginTop: 10 }}>
-        <div style={{ fontWeight: 800, marginBottom: 10 }}>Create League</div>
-        <div style={{ display: "grid", gap: 10, maxWidth: 560 }}>
-          <input
-            className="search-box"
-            value={newLeagueName}
-            onChange={(e) => setNewLeagueName(e.target.value)}
-            placeholder="League name"
-          />
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <label>
-              Teams{" "}
-              <input
-                type="number"
-                min="2"
-                max="12"
-                value={newLeagueTeams}
-                onChange={(e) => setNewLeagueTeams(Number(e.target.value))}
-                style={{ width: 70 }}
-              />
-            </label>
-            <label>
-              Timer (sec){" "}
-              <input
-                type="number"
-                min="10"
-                max="300"
-                value={newLeagueTimer}
-                onChange={(e) => setNewLeagueTimer(Number(e.target.value))}
-                style={{ width: 90 }}
-              />
-            </label>
-            <button onClick={createLeague} type="button">
-              Create League
+      <section className="stats-grid">
+        <article className="stat-card">
+          <div className="stat-label">My Leagues</div>
+          <div className="stat-value">{myLeagueCodes.length}</div>
+        </article>
+        <article className="stat-card">
+          <div className="stat-label">Draft Active</div>
+          <div className="stat-value">{draftReadyLeagues}</div>
+        </article>
+        <article className="stat-card">
+          <div className="stat-label">Current League</div>
+          <div className="stat-value">{normalizedCode || "—"}</div>
+        </article>
+        <article className="stat-card">
+          <div className="stat-label">Members</div>
+          <div className="stat-value">{activeMemberCount || "—"}</div>
+        </article>
+      </section>
+
+      <section className="control-grid">
+        <div className="panel">
+          <div className="panel-title">Join or Open League</div>
+          <div className="join-row">
+            <input
+              value={leagueCodeInput}
+              onChange={(e) => setLeagueCodeInput(e.target.value)}
+              placeholder="Enter league code"
+              className="code"
+            />
+            {myLeagueCodes.length > 0 ? (
+              <select value={normalizedCode || ""} onChange={(e) => openLeague(e.target.value)} style={{ minWidth: 180 }}>
+                <option value="">Quick switch league</option>
+                {myLeagueCodes.map((code) => (
+                  <option key={code} value={code}>{code} — {leaguesByCode[code]?.name || "League"}</option>
+                ))}
+              </select>
+            ) : null}
+            <button className="primary" onClick={() => openLeague()} disabled={!leagueCodeInput.trim()} type="button">
+              Open
+            </button>
+            <button onClick={joinLeague} disabled={!leagueCodeInput.trim()} type="button">
+              Join
             </button>
           </div>
         </div>
-        {leagueStatus ? <div style={{ marginTop: 10, opacity: 0.85 }}>{leagueStatus}</div> : null}
-      </div>
 
-      <div className="panel" style={{ padding: 16, marginTop: 12 }}>
-        <div style={{ fontWeight: 800, marginBottom: 10 }}>My Leagues</div>
+        <div className="panel">
+          <div className="panel-title">Create League</div>
+          <div style={{ display: "grid", gap: 10 }}>
+            <input
+              className="search-box"
+              value={newLeagueName}
+              onChange={(e) => setNewLeagueName(e.target.value)}
+              placeholder="League name"
+            />
+            <div className="create-row">
+              <label>
+                Teams
+                <input
+                  type="number"
+                  min="2"
+                  max="12"
+                  value={newLeagueTeams}
+                  onChange={(e) => setNewLeagueTeams(Number(e.target.value))}
+                  style={{ width: 70, marginLeft: 8 }}
+                />
+              </label>
+              <label>
+                Timer (sec)
+                <input
+                  type="number"
+                  min="10"
+                  max="300"
+                  value={newLeagueTimer}
+                  onChange={(e) => setNewLeagueTimer(Number(e.target.value))}
+                  style={{ width: 90, marginLeft: 8 }}
+                />
+              </label>
+              <button onClick={createLeague} type="button">
+                Create
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
 
+      {leagueStatus ? <div className="status-banner">{leagueStatus}</div> : null}
+
+      <section className="panel" style={{ marginTop: 12 }}>
+        <div className="panel-title">My Leagues</div>
         {myLeagueCodes.length === 0 ? (
           <div style={{ opacity: 0.75 }}>You are not in any leagues yet.</div>
         ) : (
-          <div style={{ display: "grid", gap: 10 }}>
+          <div className="league-list">
             {myLeagueCodes.map((code) => {
               const lg = leaguesByCode[code];
               return (
-                <div
-                  key={code}
-                  style={{
-                    border: "1px solid rgba(255,255,255,0.08)",
-                    borderRadius: 12,
-                    padding: 12,
-                    display: "flex",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    alignItems: "center"
-                  }}
-                >
+                <div key={code} className="league-card">
                   <div>
                     <div style={{ fontWeight: 700 }}>{lg?.name || "League"}</div>
                     <div style={{ opacity: 0.7, fontSize: 13 }}>
                       {code} • {lg?.phase || "draft"}
                     </div>
                   </div>
-
-                  <button onClick={() => openLeague(code)} type="button">
+                  <button className="primary" onClick={() => openLeague(code)} type="button">
                     Open
                   </button>
                 </div>
@@ -409,13 +445,13 @@ export default function App() {
             })}
           </div>
         )}
-      </div>
+      </section>
 
       {normalizedCode ? (
         <>
           <TopNav tab={tab} setTab={setTab} disabled={!normalizedCode} />
           {tab === "draft" ? (
-            <DraftPage leagueCode={normalizedCode} />
+            activeLeague?.phase === "season" ? <DraftRecapPage leagueCode={normalizedCode} /> : <DraftPage leagueCode={normalizedCode} />
           ) : tab === "season" ? (
             <SeasonPage leagueCode={normalizedCode} />
           ) : (
