@@ -1,13 +1,20 @@
 // src/pages/SeasonPage.jsx
 import React, { useEffect, useMemo, useState } from "react";
-import { db } from "../firebase";
+import { db, auth } from "../firebase";
+import { ref, update } from "firebase/database";
 import { subscribeLeague, getWeekSchedule } from "../services/leagueApi";
 import { WeekPicker } from "../components/WeekPicker";
 import { MatchupCard } from "../components/MatchupCard";
+import { waiverWindowLabel } from "../services/waiverApi";
 
 export function SeasonPage({ leagueCode }) {
   const [league, setLeague] = useState(null);
   const [week,   setWeek]   = useState(1);
+  const [weekStartInput, setWeekStartInput] = useState("");
+  const [weekStartStatus, setWeekStartStatus] = useState("");
+
+  const uid     = auth.currentUser?.uid;
+  const isHost  = league?.ownerUid === uid;
 
   useEffect(() => {
     return subscribeLeague(db, leagueCode, setLeague);
@@ -36,7 +43,18 @@ export function SeasonPage({ leagueCode }) {
     return "Regular Season";
   }, [scheduleWeek]);
 
-  // Team points for this week
+  const saveWeekStart = async () => {
+    if (!weekStartInput) return;
+    const ms = new Date(weekStartInput).getTime();
+    if (isNaN(ms)) { setWeekStartStatus("Invalid date/time."); return; }
+    const code = leagueCode.toUpperCase();
+    try {
+      await update(ref(db), { [`leagues/${code}/season/weekStartTime`]: ms });
+      setWeekStartStatus(`✓ Week ${week} starts ${new Date(ms).toLocaleString()}`);
+    } catch (e) { setWeekStartStatus("Save failed."); }
+  };
+
+  const waiverLabel = league ? waiverWindowLabel(league) : "—";
   const teamPoints = league?.season?.teamPoints?.[String(week)] || {};
   const sortedTeams = Object.entries(teamPoints)
     .sort((a, b) => b[1] - a[1]);
@@ -55,10 +73,25 @@ export function SeasonPage({ leagueCode }) {
               {typeLabel && (
                 <span className="pill muted" style={{ marginLeft: 8 }}>{typeLabel}</span>
               )}
+              <span style={{ marginLeft: 12, fontSize: 11, color: "var(--text-muted)" }}>
+                Waiver: {waiverLabel}
+              </span>
             </div>
           </div>
           <WeekPicker week={week} setWeek={setWeek} min={1} max={14} />
         </div>
+
+        {/* Host: set week start time for waiver window */}
+        {isHost && (
+          <div style={{ padding: "10px 16px", borderTop: "1px solid var(--border)", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <span className="label">Set Week Start (for waiver window)</span>
+            <input type="datetime-local" value={weekStartInput} onChange={e => setWeekStartInput(e.target.value)}
+              style={{ fontSize: 12, padding: "5px 8px", borderRadius: "var(--radius-sm)",
+                background: "var(--bg2)", border: "1px solid var(--border2)", color: "var(--text)" }} />
+            <button className="mini" onClick={saveWeekStart}>Save</button>
+            {weekStartStatus && <span style={{ fontSize: 12, color: "var(--green)" }}>{weekStartStatus}</span>}
+          </div>
+        )}
       </div>
 
       {!scheduleWeek ? (

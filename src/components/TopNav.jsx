@@ -3,8 +3,9 @@ import { auth, db } from "../firebase";
 import { ref, onValue } from "firebase/database";
 
 const getBaseTabs = (isDraftOver) => [
-  { key: "draft", label: isDraftOver ? "Draft Recap" : "Draft" },
+  { key: "draft",     label: isDraftOver ? "Draft Recap" : "Draft" },
   { key: "lineup",    label: "My Lineup"  },
+  { key: "waiver",    label: "Waivers"    },
   { key: "season",    label: "Season"     },
   { key: "standings", label: "Standings"  },
 ];

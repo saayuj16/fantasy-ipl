@@ -19,6 +19,7 @@ import { SeasonPage }     from "./pages/SeasonPage";
 import { StandingsPage }  from "./pages/StandingsPage";
 import { LineupPage }     from "./pages/LineupPage";
 import { ScoreEntryPage } from "./pages/ScoreEntryPage";
+import { WaiverPage }     from "./pages/WaiverPage";
 import { TopNav }         from "./components/TopNav";
 
 function randomLeagueCode() {
@@ -441,6 +442,7 @@ export default function App() {
       {tab === "draft"     && !isDraftOver && <DraftPage      leagueCode={normalizedCode} />}
       {tab === "draft"     &&  isDraftOver && <DraftRecapPage leagueCode={normalizedCode} room={roomData} league={leagueData} />}
       {tab === "lineup"    && <LineupPage     leagueCode={normalizedCode} />}
+      {tab === "waiver"    && <WaiverPage     leagueCode={normalizedCode} />}
       {tab === "season"    && <SeasonPage     leagueCode={normalizedCode} />}
       {tab === "standings" && <StandingsPage  leagueCode={normalizedCode} />}
       {tab === "scores"    && <ScoreEntryPage leagueCode={normalizedCode} />}
