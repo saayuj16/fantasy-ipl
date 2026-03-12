@@ -89,9 +89,8 @@ export function ScoreEntryPage({ leagueCode }) {
   const [week,   setWeek]   = useState(1);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
-  const [stats,  setStats]  = useState({});   // { playerId: statObj }
+  const [stats,  setStats]  = useState({});
   const [search, setSearch] = useState("");
-  const [expandedTeam, setExpandedTeam] = useState(null);
 
   useEffect(() => {
     if (!leagueCode) return;

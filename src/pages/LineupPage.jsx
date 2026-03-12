@@ -7,11 +7,6 @@ import { IPL_TEAMS } from "../players";
 
 const MAX_STARTERS = 11;
 
-function getRoleColor(role) {
-  const map = { BAT: "#93c5fd", BOWL: "#86efac", ALLROUND: "#fcd34d", WK: "#d8b4fe" };
-  return map[role] || "#e8eaf0";
-}
-
 function PlayerRow({ player, isStarter, isCaptain, isViceCaptain, onToggle, onCaptain, onViceCaptain, disabled }) {
   const teamMeta = IPL_TEAMS[player.team] || {};
 
