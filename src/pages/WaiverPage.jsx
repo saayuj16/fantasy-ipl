@@ -10,7 +10,6 @@ import {
   subscribeWaiverClaims, MAX_SQUAD,
 } from "../services/waiverApi";
 
-const ROLE_COLORS = { BAT: "#93c5fd", BOWL: "#86efac", ALLROUND: "#fcd34d", WK: "#d8b4fe" };
 
 function PlayerCard({ player, action, onAction, actionLabel, actionStyle = {} }) {
   const teamColor = IPL_TEAMS[player?.team]?.color || "var(--text-dim)";
@@ -187,7 +186,7 @@ export function WaiverPage({ leagueCode }) {
     setProcessing(true);
     setStatus("Processing waivers…");
     try {
-      const { processed, results } = await processWaiverClaims(db, leagueCode);
+      const { results } = await processWaiverClaims(db, leagueCode);
       const approved = results.filter(r => r.result === "approved").length;
       const rejected = results.filter(r => r.result === "rejected").length;
       setStatus(`✓ Done: ${approved} approved, ${rejected} rejected.`);
