@@ -6,11 +6,11 @@ import { subscribeLeague, getWeekSchedule } from "../services/leagueApi";
 import { WeekPicker } from "../components/WeekPicker";
 import { MatchupCard } from "../components/MatchupCard";
 import { waiverWindowLabel } from "../services/waiverApi";
+import { FANTASY_WEEKS, weekLabel, getCurrentFantasyWeek } from "../services/iplSchedule";
 
 export function SeasonPage({ leagueCode }) {
   const [league, setLeague] = useState(null);
   const [week,   setWeek]   = useState(1);
-  const [weekStartInput, setWeekStartInput] = useState("");
   const [weekStartStatus, setWeekStartStatus] = useState("");
 
   const uid     = auth.currentUser?.uid;
@@ -43,21 +43,32 @@ export function SeasonPage({ leagueCode }) {
     return "Regular Season";
   }, [scheduleWeek]);
 
-  const saveWeekStart = async () => {
-    if (!weekStartInput) return;
-    const ms = new Date(weekStartInput).getTime();
-    if (isNaN(ms)) { setWeekStartStatus("Invalid date/time."); return; }
+  // Auto-set week start from IPL 2026 schedule
+  const setWeekFromIPL = async (weekNum) => {
+    const iplWeek = FANTASY_WEEKS.find(w => w.week === weekNum);
+    if (!iplWeek) return;
     const code = leagueCode.toUpperCase();
     try {
-      await update(ref(db), { [`leagues/${code}/season/weekStartTime`]: ms });
-      setWeekStartStatus(`✓ Week ${week} starts ${new Date(ms).toLocaleString()}`);
+      await update(ref(db), {
+        [`leagues/${code}/season/weekStartTime`]: iplWeek.startTime,
+        [`leagues/${code}/season/week`]: weekNum,
+      });
+      setWeekStartStatus(`✓ Set to IPL schedule: ${iplWeek.label}`);
     } catch (e) { setWeekStartStatus("Save failed."); }
   };
 
-  const waiverLabel = league ? waiverWindowLabel(league) : "—";
-  const teamPoints = league?.season?.teamPoints?.[String(week)] || {};
-  const sortedTeams = Object.entries(teamPoints)
-    .sort((a, b) => b[1] - a[1]);
+  // Advance to current real-world week
+  const syncToCurrentWeek = async () => {
+    const currentWeek = getCurrentFantasyWeek();
+    await setWeekFromIPL(currentWeek);
+    setWeek(currentWeek);
+  };
+
+  const waiverLabel  = league ? waiverWindowLabel(league) : "—";
+  const teamPoints   = league?.season?.teamPoints?.[String(week)] || {};
+  const sortedTeams  = Object.entries(teamPoints).sort((a, b) => b[1] - a[1]);
+  const currentIPLWeek = getCurrentFantasyWeek();
+  const savedWeekStart = league?.season?.weekStartTime;
 
   return (
     <div>
@@ -81,15 +92,31 @@ export function SeasonPage({ leagueCode }) {
           <WeekPicker week={week} setWeek={setWeek} min={1} max={14} />
         </div>
 
-        {/* Host: set week start time for waiver window */}
+        {/* Host: set week from IPL 2026 schedule */}
         {isHost && (
-          <div style={{ padding: "10px 16px", borderTop: "1px solid var(--border)", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <span className="label">Set Week Start (for waiver window)</span>
-            <input type="datetime-local" value={weekStartInput} onChange={e => setWeekStartInput(e.target.value)}
-              style={{ fontSize: 12, padding: "5px 8px", borderRadius: "var(--radius-sm)",
-                background: "var(--bg2)", border: "1px solid var(--border2)", color: "var(--text)" }} />
-            <button className="mini" onClick={saveWeekStart}>Save</button>
-            {weekStartStatus && <span style={{ fontSize: 12, color: "var(--green)" }}>{weekStartStatus}</span>}
+          <div style={{ padding: "12px 16px", borderTop: "1px solid var(--border)" }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
+              <span className="label">IPL 2026 Week Schedule</span>
+              <button className="primary" onClick={syncToCurrentWeek} style={{ fontSize: 11 }}>
+                ⚡ Sync to Current Week (Wk {currentIPLWeek})
+              </button>
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {FANTASY_WEEKS.slice(0, 6).map(w => (
+                <button key={w.week} className="mini" onClick={() => setWeekFromIPL(w.week)}
+                  style={{ fontSize: 10 }}>
+                  {w.label}
+                </button>
+              ))}
+            </div>
+            {savedWeekStart && (
+              <div style={{ marginTop: 6, fontSize: 11, color: "var(--text-dim)" }}>
+                Current lock time: {new Date(savedWeekStart).toLocaleString()}
+              </div>
+            )}
+            {weekStartStatus && (
+              <div style={{ marginTop: 6, fontSize: 12, color: "var(--green)" }}>{weekStartStatus}</div>
+            )}
           </div>
         )}
       </div>

@@ -6,6 +6,7 @@ const getBaseTabs = (isDraftOver) => [
   { key: "draft",     label: isDraftOver ? "Draft Recap" : "Draft" },
   { key: "matchup",   label: "Matchup"    },
   { key: "lineup",    label: "My Lineup"  },
+  { key: "myteam",    label: "My Team"    },
   { key: "players",   label: "Players"    },
   { key: "waiver",    label: "Waivers"    },
   { key: "trades",    label: "Trades"     },

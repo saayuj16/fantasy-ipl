@@ -290,6 +290,7 @@ export function DraftPage({ leagueCode }) {
     if (!dn) return setStatus("Enter your name.");
     setStatus("Joining...");
     try {
+      // Create room if it doesn't exist
       const snap = await get(ref(db, `rooms/${code}`));
       if (!snap.exists()) {
         const lg = await get(ref(db, `leagues/${code}`));
@@ -310,23 +311,36 @@ export function DraftPage({ leagueCode }) {
         });
       }
       await enforceOwnerAsHost(code);
+
+      // Auto-assign to next open slot using a transaction
+      let assignedSlot = null;
       await runTransaction(ref(db, `rooms/${code}`), (room) => {
         if (!room) return room;
+        room.slots = room.slots || {};
+
+        // Check if already joined
+        const existing = Object.entries(room.slots).find(([, v]) => v?.claimedBy === clientId);
+        if (existing) { assignedSlot = existing[0]; return room; }
+
         const tc = room.settings?.teamCount ?? 6;
         const active = TEAM_SLOTS.slice(0, tc);
-        if (!active.includes(teamSlot)) return room;
-        room.slots = room.slots || {};
-        const cur = room.slots[teamSlot];
-        if (!cur || cur.claimedBy === clientId) {
-          room.slots[teamSlot] = { claimedBy: clientId, name: dn, ready: false, joinedAt: Date.now() };
-        }
+
+        // Find next open slot
+        const openSlot = active.find(s => !room.slots[s]?.claimedBy);
+        if (!openSlot) { return undefined; } // abort: room full
+
+        room.slots[openSlot] = { claimedBy: clientId, name: dn, ready: false, joinedAt: Date.now() };
+        assignedSlot = openSlot;
         return room;
       });
+
+      if (!assignedSlot) return setStatus("Draft room is full — no open slots.");
+      setTeamSlot(assignedSlot);
       setJoined(true);
-      setStatus(`Joined "${code}" as ${dn} (${teamSlot}).`);
+      setStatus(`Joined as ${dn} · assigned to ${assignedSlot}.`);
     } catch (e) {
       console.error(e);
-      setStatus("Join failed (slot may be taken). Try another slot.");
+      setStatus("Join failed: " + (e?.message || "unknown error"));
     }
   };
 
@@ -712,51 +726,43 @@ export function DraftPage({ leagueCode }) {
   const isTeamCollapsed = (slotId) => (collapsedTeams[slotId] ?? isMobileNow());
 
   if (!joined) {
-    const selectedTaken = (() => {
-      const info = getPreviewSlotStatus(teamSlot);
-      return !!info?.claimedBy && info.claimedBy !== clientId;
-    })();
     return (
-      <div className="App">
-        <header>
-          <h1>Fantasy IPL</h1>
-          <p>League code: <b>{leagueCode}</b> • Phase: <b>{activeLeague?.phase || "draft"}</b></p>
-        </header>
-        <div className="container" style={{ display: "block" }}>
-          <div className="player-list" style={{ maxWidth: 820, margin: "0 auto" }}>
-            <h2>Join Draft</h2>
-            <label style={{ display: "block", marginTop: 12, marginBottom: 6 }}>Your Name</label>
-            <input className="search-box" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={effectiveDisplayName || "Your name"} />
-            <div style={{ marginTop: 14 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-                <h3 style={{ margin: 0 }}>Pick a slot</h3>
-                <div style={{ opacity: 0.8 }}>Active slots: <b>{previewRoom ? teamCount : 6}</b></div>
-              </div>
-              <div className="slot-grid" style={{ marginTop: 10 }}>
-                {activeSlots.map((s) => {
-                  const info = getPreviewSlotStatus(s);
-                  const taken = !!info?.claimedBy && info?.claimedBy !== clientId;
-                  const isSelected = teamSlot === s;
-                  return (
-                    <button
-                      key={s}
-                      className={`slot-btn ${isSelected ? "selected" : ""}`}
-                      onClick={() => setTeamSlot(s)}
-                      disabled={taken}
-                      title={taken ? `Taken by ${info?.name || "someone"}` : "Open"}
-                    >
-                      <div style={{ fontWeight: 700 }}>{previewSlotLabel(s)}</div>
-                      <div style={{ fontSize: 12, opacity: 0.85 }}>{taken ? `Taken (${info?.name || "?"})` : "Open"}</div>
-                    </button>
-                  );
-                })}
-              </div>
-              {selectedTaken ? <div style={{ marginTop: 10, color: "#c0392b" }}>That slot is taken. Pick an open slot.</div> : null}
-            </div>
-            <button style={{ marginTop: 14 }} onClick={joinRoom}>Join Room</button>
-            {status ? <p style={{ marginTop: 10 }}>{status}</p> : null}
-          </div>
+      <div className="panel" style={{ maxWidth: 480, margin: "20px auto", padding: 24 }}>
+        <div style={{ fontWeight: 800, fontSize: 20, fontFamily: "'Playfair Display', Georgia, serif", marginBottom: 4 }}>
+          Join Draft Room
         </div>
+        <div style={{ color: "var(--text-dim)", fontSize: 13, marginBottom: 20 }}>
+          League: <span style={{ color: "var(--gold)", fontFamily: "monospace", letterSpacing: "0.08em" }}>{leagueCode}</span>
+          {" · "}Phase: <strong>{activeLeague?.phase || "draft"}</strong>
+        </div>
+
+        <label className="label" style={{ display: "block", marginBottom: 8 }}>Your Name</label>
+        <input
+          className="search-box"
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          placeholder={effectiveDisplayName || "Enter your name"}
+          style={{ marginBottom: 16 }}
+          onKeyDown={e => e.key === "Enter" && joinRoom()}
+        />
+
+        <div style={{ fontSize: 12, color: "var(--text-dim)", marginBottom: 16 }}>
+          <span style={{ color: "var(--gold)" }}>●</span> You'll be automatically assigned to the next open slot.
+          {previewRoom && (
+            <span style={{ marginLeft: 8 }}>
+              {teamCount - Object.values(previewRoom?.slots || {}).filter(s => s?.claimedBy).length} slots remaining.
+            </span>
+          )}
+        </div>
+
+        <button className="primary" style={{ width: "100%" }} onClick={joinRoom}>
+          Join Draft Room
+        </button>
+        {status && (
+          <div style={{ marginTop: 12, fontSize: 13, color: status.startsWith("Joined") ? "var(--green)" : "var(--red)" }}>
+            {status}
+          </div>
+        )}
       </div>
     );
   }

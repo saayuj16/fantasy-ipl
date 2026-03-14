@@ -24,9 +24,10 @@ import { PlayoffPage }    from "./pages/PlayoffPage";
 import { SummaryPage }    from "./pages/SummaryPage";
 import { PlayersPage }    from "./pages/PlayersPage";
 import { MatchupPage }    from "./pages/MatchupPage";
-import { TradePage }      from "./pages/TradePage";
-import { ActivityFeed }   from "./components/ActivityFeed";
-import { TopNav }         from "./components/TopNav";
+import { TradePage }        from "./pages/TradePage";
+import { ActivityFeed }     from "./components/ActivityFeed";
+import { TeamSettingsPage } from "./pages/TeamSettingsPage";
+import { TopNav }           from "./components/TopNav";
 
 function randomLeagueCode() {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -489,6 +490,7 @@ export default function App() {
       {tab === "players"   && <PlayersPage    league={leagueData} room={roomData} />}
       {tab === "waiver"    && <WaiverPage     leagueCode={normalizedCode} />}
       {tab === "trades"    && <TradePage      leagueCode={normalizedCode} />}
+      {tab === "myteam"    && <TeamSettingsPage leagueCode={normalizedCode} />}
       {tab === "season"    && <SeasonPage     leagueCode={normalizedCode} />}
       {tab === "standings" && <StandingsPage  leagueCode={normalizedCode} />}
       {tab === "playoffs"  && <PlayoffPage    league={leagueData} />}
