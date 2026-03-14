@@ -1,10 +1,20 @@
 // src/pages/LineupPage.jsx
 // Weekly lineup: 1 WK + 3 BAT + 3 BOWL + 2 ALLROUND + 2 FLEX
 // WK can fill BAT slots. BAT cannot fill WK slots.
+// Lineup locks once weekStartTime passes.
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import { auth, db } from "../firebase";
 import { ref, onValue, get, update } from "firebase/database";
 import { IPL_TEAMS } from "../players";
+
+function useNow(intervalMs = 30000) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(t);
+  }, [intervalMs]);
+  return now;
+}
 
 // Slot definitions: slotId, label, eligibleRoles
 const SLOT_DEFINITIONS = [
@@ -51,7 +61,7 @@ function validateLineup(slotAssignments, playerMap) {
   return errors;
 }
 
-function SlotRow({ slotDef, assignedPlayer, onAssign, onClear, isCaptain, isVC, onCaptain, onVC, eligibleBench }) {
+function SlotRow({ slotDef, assignedPlayer, onAssign, onClear, isCaptain, isVC, onCaptain, onVC, eligibleBench, locked = false }) {
   const [open, setOpen] = useState(false);
   const slotMeta = SLOT_LABELS[slotDef.id];
   const isEmpty = !assignedPlayer;
@@ -111,10 +121,10 @@ function SlotRow({ slotDef, assignedPlayer, onAssign, onClear, isCaptain, isVC, 
               </div>
             </div>
             <div style={{ display: "flex", gap: 6 }}>
-              <button className="mini" onClick={() => setOpen(v => !v)} style={{ fontSize: 11 }}>
+              <button className="mini" onClick={() => setOpen(v => !v)} style={{ fontSize: 11 }} disabled={locked}>
                 {open ? "▲" : "Swap"}
               </button>
-              <button className="mini" onClick={() => onClear(slotDef.id)} style={{ fontSize: 11, color: "var(--red)" }}>
+              <button className="mini" onClick={() => onClear(slotDef.id)} style={{ fontSize: 11, color: "var(--red)" }} disabled={locked}>
                 ✕
               </button>
             </div>
@@ -124,7 +134,7 @@ function SlotRow({ slotDef, assignedPlayer, onAssign, onClear, isCaptain, isVC, 
             <div style={{ flex: 1, fontSize: 12, color: "var(--text-muted)", fontStyle: "italic" }}>
               Empty — select a player
             </div>
-            <button className="mini" onClick={() => setOpen(v => !v)} style={{ fontSize: 11, color: "var(--gold)" }}>
+            <button className="mini" onClick={() => setOpen(v => !v)} style={{ fontSize: 11, color: "var(--gold)" }} disabled={locked}>
               {open ? "▲ Close" : "＋ Pick"}
             </button>
           </>
@@ -172,6 +182,7 @@ function SlotRow({ slotDef, assignedPlayer, onAssign, onClear, isCaptain, isVC, 
 export function LineupPage({ leagueCode }) {
   const user = auth.currentUser;
   const uid  = user?.uid;
+  const now  = useNow(15000); // refresh every 15s for lock countdown
 
   const [league,     setLeague]     = useState(null);
   const [room,       setRoom]       = useState(null);
@@ -183,6 +194,12 @@ export function LineupPage({ leagueCode }) {
   const [slotAssignments, setSlotAssignments] = useState({});
   const [captainId,       setCaptainId]       = useState(null);
   const [vcId,            setVcId]            = useState(null);
+
+  const weekStartTime = league?.season?.weekStartTime ?? null;
+  const isLocked      = weekStartTime ? now >= weekStartTime : false;
+  const lockMinsLeft  = weekStartTime && !isLocked
+    ? Math.ceil((weekStartTime - now) / 60000)
+    : null;
 
   useEffect(() => {
     if (!leagueCode) return;
@@ -290,6 +307,7 @@ export function LineupPage({ leagueCode }) {
 
   const saveLineup = async () => {
     if (!leagueCode || !mySlot) return;
+    if (isLocked) { setSaveStatus("Lineup is locked — week has started."); return; }
     if (slotErrors.length > 0) { setSaveStatus(`Fill all ${slotErrors.length} empty/invalid slots.`); return; }
     if (!captainId) { setSaveStatus("Pick a Captain (C)."); return; }
     if (!vcId)      { setSaveStatus("Pick a Vice-Captain (V)."); return; }
@@ -332,11 +350,40 @@ export function LineupPage({ leagueCode }) {
 
   return (
     <div>
+      {/* Lock banner */}
+      {isLocked && (
+        <div style={{
+          background: "rgba(248,113,113,0.1)", border: "1px solid rgba(248,113,113,0.3)",
+          borderRadius: "var(--radius)", padding: "10px 16px", marginBottom: 12,
+          display: "flex", alignItems: "center", gap: 10, fontSize: 13,
+        }}>
+          <span style={{ fontSize: 18 }}>🔒</span>
+          <div>
+            <strong style={{ color: "var(--red)" }}>Lineup Locked</strong>
+            <span style={{ color: "var(--text-dim)", marginLeft: 8 }}>
+              The week has started — no more changes allowed.
+            </span>
+          </div>
+        </div>
+      )}
+      {!isLocked && lockMinsLeft !== null && lockMinsLeft <= 60 && (
+        <div style={{
+          background: "rgba(245,166,35,0.08)", border: "1px solid rgba(245,166,35,0.25)",
+          borderRadius: "var(--radius)", padding: "10px 16px", marginBottom: 12,
+          fontSize: 13, color: "var(--gold)",
+        }}>
+          ⏱ Lineup locks in {lockMinsLeft < 60 ? `${lockMinsLeft}m` : `${Math.ceil(lockMinsLeft/60)}h`} — save before the week starts!
+        </div>
+      )}
+
       {/* Header */}
       <div className="panel" style={{ marginBottom: 12 }}>
         <div className="panel-head">
           <div>
-            <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'Playfair Display', Georgia, serif" }}>My Lineup</div>
+            <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'Playfair Display', Georgia, serif" }}>
+              My Lineup
+              {isLocked && <span style={{ marginLeft: 10, fontSize: 12, color: "var(--red)", fontFamily: "sans-serif" }}>🔒 Locked</span>}
+            </div>
             <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 2 }}>{mySlot} · Week {week}</div>
           </div>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -348,8 +395,8 @@ export function LineupPage({ leagueCode }) {
                 ))}
               </select>
             </div>
-            <button className="primary" onClick={saveLineup} disabled={saving}>
-              {saving ? "Saving…" : "Save Lineup"}
+            <button className="primary" onClick={saveLineup} disabled={saving || isLocked}>
+              {saving ? "Saving…" : isLocked ? "🔒 Locked" : "Save Lineup"}
             </button>
           </div>
         </div>
@@ -371,7 +418,7 @@ export function LineupPage({ leagueCode }) {
             <div style={{
               height: "100%", borderRadius: 4,
               width: `${(filledCount / 11) * 100}%`,
-              background: filledCount === 11 && isValid ? "var(--green)" : filledCount === 11 ? "var(--gold)" : "var(--gold)",
+              background: isLocked ? "var(--red)" : filledCount === 11 && isValid ? "var(--green)" : "var(--gold)",
               transition: "width 0.2s, background 0.2s",
             }} />
           </div>
@@ -388,7 +435,9 @@ export function LineupPage({ leagueCode }) {
         <div className="panel">
           <div className="panel-head">
             <div style={{ fontWeight: 700, fontSize: 14 }}>Starting XI</div>
-            <div style={{ fontSize: 11, color: "var(--text-dim)" }}>Tap Swap / Pick to change</div>
+            <div style={{ fontSize: 11, color: isLocked ? "var(--red)" : "var(--text-dim)" }}>
+              {isLocked ? "🔒 Locked" : "Tap Swap / Pick to change"}
+            </div>
           </div>
           {SLOT_DEFINITIONS.map(slotDef => {
             const pid = slotAssignments[slotDef.id];
@@ -406,6 +455,7 @@ export function LineupPage({ leagueCode }) {
                 onCaptain={handleCaptain}
                 onVC={handleVC}
                 eligibleBench={eligibleBench}
+                locked={isLocked}
               />
             );
           })}

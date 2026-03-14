@@ -8,6 +8,8 @@ const getBaseTabs = (isDraftOver) => [
   { key: "waiver",    label: "Waivers"    },
   { key: "season",    label: "Season"     },
   { key: "standings", label: "Standings"  },
+  { key: "playoffs",  label: "Playoffs"   },
+  { key: "summary",   label: "Summary"    },
 ];
 
 export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
@@ -27,7 +29,7 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
     : getBaseTabs(isDraftOver);
 
   return (
-    <div className="tabs">
+    <div className="tabs" style={{ overflowX: "auto", flexWrap: "nowrap" }}>
       {tabs.map(({ key, label }) => (
         <button
           key={key}
@@ -35,6 +37,7 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
           onClick={() => setTab(key)}
           disabled={disabled}
           type="button"
+          style={{ whiteSpace: "nowrap" }}
         >
           {label}
         </button>

@@ -838,3 +838,83 @@ tbody tr:last-child td { border-bottom: none; }
   .top { flex-direction: column; align-items: flex-start; }
   h1 { font-size: 22px; }
 }
+
+/* ── Mobile Polish (v4 additions) ───────────────────────────────── */
+
+/* Tabs: horizontally scrollable on mobile */
+.tabs {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  flex-wrap: nowrap;
+  padding-bottom: 0;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex-shrink: 0; }
+
+/* Two-column grids collapse to one on small screens */
+@media (max-width: 700px) {
+  .lineup-grid,
+  .stat-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Score entry: collapse to essential columns only */
+  .score-entry-grid {
+    grid-template-columns: 1fr 44px 44px 44px 44px 52px !important;
+  }
+  .score-entry-hide-mobile { display: none !important; }
+
+  /* Playoff bracket: stack vertically */
+  .bracket-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  .bracket-connector { display: none !important; }
+
+  /* Waiver: stack columns */
+  .waiver-grid { grid-template-columns: 1fr !important; }
+
+  /* Panel heads: allow wrapping */
+  .panel-head { flex-wrap: wrap; gap: 8px; }
+
+  /* Top bar: tighter on mobile */
+  .top { gap: 8px; padding: 8px 12px; }
+  .title { font-size: 15px !important; }
+
+  /* Matchup card: smaller fonts */
+  .matchup-score { font-size: 22px !important; }
+  .matchup-team  { font-size: 12px !important; }
+
+  /* Slot row: tighter */
+  .lineup-slot { padding: 7px 10px !important; gap: 6px !important; }
+
+  /* Standings table: horizontal scroll */
+  .panel table { font-size: 12px; }
+  .panel table th, .panel table td { padding: 7px 8px; }
+}
+
+@media (max-width: 480px) {
+  .app { padding: 0 8px 40px; }
+  h1 { font-size: 20px; }
+  .auth-card { padding: 20px 16px; }
+  .auth-logo h1 { font-size: 26px; }
+
+  /* Draft board: min-width scroll */
+  .panel table { min-width: 500px; }
+  .panel { overflow-x: auto; }
+
+  /* Summary page stat grid: 2 cols */
+  .stat-grid { grid-template-columns: repeat(2, 1fr) !important; }
+  .stat-card .stat-value { font-size: 18px; }
+
+  /* Playoff: full width matchup boxes */
+  .matchup-box { min-width: unset !important; width: 100%; }
+}
+
+/* Touch-friendly tap targets */
+@media (hover: none) {
+  button { min-height: 36px; }
+  .tab   { min-height: 40px; padding: 8px 14px; }
+  .lineup-slot button { min-height: 28px; }
+}

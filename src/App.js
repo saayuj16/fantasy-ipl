@@ -20,6 +20,8 @@ import { StandingsPage }  from "./pages/StandingsPage";
 import { LineupPage }     from "./pages/LineupPage";
 import { ScoreEntryPage } from "./pages/ScoreEntryPage";
 import { WaiverPage }     from "./pages/WaiverPage";
+import { PlayoffPage }    from "./pages/PlayoffPage";
+import { SummaryPage }    from "./pages/SummaryPage";
 import { TopNav }         from "./components/TopNav";
 
 function randomLeagueCode() {
@@ -349,6 +351,13 @@ export default function App() {
   const [tab,               setTab]               = useState("draft");
   const [leagueData,        setLeagueData]        = useState(null);
   const [roomData,          setRoomData]          = useState(null);
+  const [copied,            setCopied]            = useState(false);
+
+  // Read ?code=XXXX from URL on first load
+  const urlCode = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("code")?.trim().toUpperCase() || "";
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, u => {
@@ -370,17 +379,39 @@ export default function App() {
     const c = code.trim().toUpperCase();
     setActiveLeagueCode(c);
     setTab("draft");
+    // Update URL without reload
+    const url = new URL(window.location.href);
+    url.searchParams.set("code", c);
+    window.history.replaceState({}, "", url.toString());
   };
 
   const closeLeague = () => {
     setActiveLeagueCode("");
     setLeagueData(null);
     setRoomData(null);
+    // Remove code from URL
+    const url = new URL(window.location.href);
+    url.searchParams.delete("code");
+    window.history.replaceState({}, "", url.toString());
   };
 
-  // Whether to show draft or recap
-  const isDraftOver = leagueData?.phase === "season" || leagueData?.phase === "complete";
+  // Auto-open league from URL param ?code=L-XXXX
+  useEffect(() => {
+    if (user && urlCode && !activeLeagueCode) {
+      setActiveLeagueCode(urlCode);
+    }
+  }, [user, urlCode]); // eslint-disable-line
 
+  const copyInviteLink = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("code", normalizedCode);
+    navigator.clipboard.writeText(url.toString()).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+
+  const isDraftOver    = leagueData?.phase === "season" || leagueData?.phase === "complete";
   const normalizedCode = useMemo(() => activeLeagueCode.trim().toUpperCase(), [activeLeagueCode]);
 
   // ── Loading ──
@@ -398,7 +429,7 @@ export default function App() {
 
   // ── No league selected: show dashboard ──
   if (!activeLeagueCode) {
-    return <Dashboard user={user} onOpenLeague={openLeague} />;
+    return <Dashboard user={user} onOpenLeague={openLeague} initialCode={urlCode} />;
   }
 
   // ── League view ──
@@ -427,6 +458,14 @@ export default function App() {
           )}
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <button
+            className="mini"
+            onClick={copyInviteLink}
+            type="button"
+            style={{ color: copied ? "var(--green)" : "var(--text-dim)" }}
+          >
+            {copied ? "✓ Copied!" : "📋 Invite Link"}
+          </button>
           <span style={{ fontSize: 12, color: "var(--text-dim)" }}>{effectiveDisplayName}</span>
         </div>
       </div>
@@ -445,6 +484,8 @@ export default function App() {
       {tab === "waiver"    && <WaiverPage     leagueCode={normalizedCode} />}
       {tab === "season"    && <SeasonPage     leagueCode={normalizedCode} />}
       {tab === "standings" && <StandingsPage  leagueCode={normalizedCode} />}
+      {tab === "playoffs"  && <PlayoffPage    league={leagueData} />}
+      {tab === "summary"   && <SummaryPage    league={leagueData} room={roomData} />}
       {tab === "scores"    && <ScoreEntryPage leagueCode={normalizedCode} />}
     </div>
   );
