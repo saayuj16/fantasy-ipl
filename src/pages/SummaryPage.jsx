@@ -18,11 +18,10 @@ function StatCard({ icon, label, value, sub, gold }) {
 }
 
 export function SummaryPage({ league, room }) {
-  const schedule     = league?.season?.schedule     || {};
-  const teamPoints   = league?.season?.teamPoints   || {};
-  const playerPoints = league?.season?.playerPoints || {};
-  const playerMap    = room?.players                || {};
-  const teams        = room?.teams                  || [];
+  const schedule      = useMemo(() => league?.season?.schedule     || {}, [league]);
+  const teamPoints    = useMemo(() => league?.season?.teamPoints   || {}, [league]);
+  const playerPoints  = useMemo(() => league?.season?.playerPoints || {}, [league]);
+  const playerMap     = room?.players || {};
 
   // ── Season-wide team stats ─────────────────────────────────────
   const teamSeasonTotals = useMemo(() => {

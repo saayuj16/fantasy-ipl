@@ -22,6 +22,10 @@ import { ScoreEntryPage } from "./pages/ScoreEntryPage";
 import { WaiverPage }     from "./pages/WaiverPage";
 import { PlayoffPage }    from "./pages/PlayoffPage";
 import { SummaryPage }    from "./pages/SummaryPage";
+import { PlayersPage }    from "./pages/PlayersPage";
+import { MatchupPage }    from "./pages/MatchupPage";
+import { TradePage }      from "./pages/TradePage";
+import { ActivityFeed }   from "./components/ActivityFeed";
 import { TopNav }         from "./components/TopNav";
 
 function randomLeagueCode() {
@@ -480,13 +484,26 @@ export default function App() {
 
       {tab === "draft"     && !isDraftOver && <DraftPage      leagueCode={normalizedCode} />}
       {tab === "draft"     &&  isDraftOver && <DraftRecapPage leagueCode={normalizedCode} room={roomData} league={leagueData} />}
+      {tab === "matchup"   && <MatchupPage    leagueCode={normalizedCode} />}
       {tab === "lineup"    && <LineupPage     leagueCode={normalizedCode} />}
+      {tab === "players"   && <PlayersPage    league={leagueData} room={roomData} />}
       {tab === "waiver"    && <WaiverPage     leagueCode={normalizedCode} />}
+      {tab === "trades"    && <TradePage      leagueCode={normalizedCode} />}
       {tab === "season"    && <SeasonPage     leagueCode={normalizedCode} />}
       {tab === "standings" && <StandingsPage  leagueCode={normalizedCode} />}
       {tab === "playoffs"  && <PlayoffPage    league={leagueData} />}
       {tab === "summary"   && <SummaryPage    league={leagueData} room={roomData} />}
       {tab === "scores"    && <ScoreEntryPage leagueCode={normalizedCode} />}
+
+      {/* Activity feed sidebar — show on main tabs */}
+      {["matchup","season","standings"].includes(tab) && normalizedCode && (
+        <div className="panel" style={{ marginTop: 12 }}>
+          <div className="panel-head">
+            <div style={{ fontWeight: 700, fontSize: 14 }}>📣 League Activity</div>
+          </div>
+          <ActivityFeed leagueCode={normalizedCode} maxItems={20} compact={true} />
+        </div>
+      )}
     </div>
   );
 }

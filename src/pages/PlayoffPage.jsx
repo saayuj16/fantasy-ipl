@@ -84,27 +84,18 @@ function SeedRow({ rank, team, record }) {
 }
 
 export function PlayoffPage({ league }) {
-  const schedule = league?.season?.schedule || {};
+  const schedule = useMemo(() => league?.season?.schedule || {}, [league]);
   const standings = useMemo(() => computeStandings(schedule), [schedule]);
 
   const seeds = standings.slice(0, 4);
   const seed  = (n) => seeds[n-1]?.team || "TBD";
 
   // SF matchups from schedule week 13
-  const sf1 = useMemo(() => {
-    const ms = schedule["13"]?.matchups || [];
-    return ms[0] || null;
-  }, [schedule]);
-  const sf2 = useMemo(() => {
-    const ms = schedule["13"]?.matchups || [];
-    return ms[1] || null;
-  }, [schedule]);
+  const sf1 = useMemo(() => (schedule["13"]?.matchups || [])[0] || null, [schedule]);
+  const sf2 = useMemo(() => (schedule["13"]?.matchups || [])[1] || null, [schedule]);
 
   // Final from schedule week 14
-  const final = useMemo(() => {
-    const ms = schedule["14"]?.matchups || [];
-    return ms[0] || null;
-  }, [schedule]);
+  const final = useMemo(() => (schedule["14"]?.matchups || [])[0] || null, [schedule]);
 
   // Determine SF winners
   const sf1Winner = sf1?.homePoints > sf1?.awayPoints ? sf1.home
@@ -154,7 +145,7 @@ export function PlayoffPage({ league }) {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: 16 }}>
         {/* Bracket */}
         <div>
-          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 12, color: "var(--text-dim)",
+          <div style={{ fontWeight: 700, marginBottom: 12, color: "var(--text-dim)",
             letterSpacing: "0.08em", textTransform: "uppercase", fontSize: 11 }}>
             Bracket
           </div>
