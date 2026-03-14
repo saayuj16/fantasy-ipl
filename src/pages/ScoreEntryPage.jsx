@@ -1,9 +1,11 @@
-// src/pages/ScoreEntryPage.jsx — host admin: auto-scoring via Vercel cron + manual fallback.
-// Stats write to Firebase in real-time. Auto-scoring runs server-side every 30 min.
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+// src/pages/ScoreEntryPage.jsx — host admin: live API pull + manual fallback.
+// Stats write to Firebase in real-time as they're entered/updated.
+// All users see live score updates via onValue subscriptions in SeasonPage.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { auth, db } from "../firebase";
 import { ref, onValue, get, update } from "firebase/database";
 import { calcPlayerPoints } from "../services/scoring";
+import { LiveScorePoller, matchPlayerName } from "../services/liveScores";
 
 const DEFAULT_RULES = {
   batting: {
@@ -70,13 +72,25 @@ function useDebounce(fn, delay) {
 export function ScoreEntryPage({ leagueCode }) {
   const uid = auth.currentUser?.uid;
 
-  const [league,  setLeague]  = useState(null);
-  const [room,    setRoom]    = useState(null);
-  const [week,    setWeek]    = useState(1);
-  const [saving,  setSaving]  = useState(false);
-  const [status,  setStatus]  = useState("");
-  const [stats,   setStats]   = useState({});
-  const [search,  setSearch]  = useState("");
+  const [league,     setLeague]     = useState(null);
+  const [room,       setRoom]       = useState(null);
+  const [week,       setWeek]       = useState(1);
+  const [saving,     setSaving]     = useState(false);
+  const [status,     setStatus]     = useState("");
+  const [stats,      setStats]      = useState({});
+  const [search,     setSearch]     = useState("");
+
+  // Live API state
+  const [apiKey,       setApiKey]       = useState(localStorage.getItem("cricket_api_key") || "");
+  const [apiKeyInput,  setApiKeyInput]  = useState("");
+  const [liveMatches,  setLiveMatches]  = useState([]);
+  const [selectedMatch,setSelectedMatch]= useState("");
+  const [polling,      setPolling]      = useState(false);
+  const [lastPoll,     setLastPoll]     = useState(null);
+  const [pollError,    setPollError]    = useState("");
+  const [apiStatus,    setApiStatus]    = useState(""); // "pulling" | "live" | "error"
+
+  const pollerRef = useRef(null);
 
   useEffect(() => {
     if (!leagueCode) return;
@@ -182,10 +196,15 @@ export function ScoreEntryPage({ leagueCode }) {
     }
 
     await update(ref(db), dbUpdates);
+    setLastPoll(new Date());
   }, [leagueCode, week]);
 
   // Debounced auto-save on every stat change
   const debouncedPush = useDebounce(pushAllScores, 800);
+
+  // Trigger debounced save whenever stats change
+  const statsRef = useRef(stats);
+  statsRef.current = stats;
   useEffect(() => {
     if (Object.keys(stats).length === 0) return;
     debouncedPush(stats);
@@ -204,6 +223,82 @@ export function ScoreEntryPage({ leagueCode }) {
       setSaving(false);
     }
   };
+
+  // ── Live API ───────────────────────────────────────────────────
+  const saveApiKey = () => {
+    const k = apiKeyInput.trim();
+    localStorage.setItem("cricket_api_key", k);
+    setApiKey(k);
+    setApiKeyInput("");
+    setStatus("API key saved.");
+  };
+
+  // Inject API key into env simulation
+  useEffect(() => {
+    if (apiKey) window.__CRICKET_API_KEY__ = apiKey;
+  }, [apiKey]);
+
+  const startPolling = () => {
+    if (!selectedMatch) { setStatus("Select a match first."); return; }
+    if (pollerRef.current) pollerRef.current.stop();
+
+    setPolling(true);
+    setApiStatus("pulling");
+    setPollError("");
+
+    const poller = new LiveScorePoller({
+      onMatchList: (matches) => setLiveMatches(matches),
+      onStats: (apiStats) => {
+        // Match API player names to our roster
+        const updatedStats = { ...statsRef.current };
+        let matched = 0;
+        for (const [apiName, stat] of Object.entries(apiStats)) {
+          const player = matchPlayerName(apiName, allPlayers);
+          if (!player) continue;
+          matched++;
+          updatedStats[String(player.id)] = {
+            bat:  { runs: stat.bat.runs, balls: stat.bat.balls, fours: stat.bat.fours, sixes: stat.bat.sixes, out: stat.bat.out },
+            bowl: { overs: stat.bowl.overs, runs: stat.bowl.runs, wkts: stat.bowl.wkts, maidens: stat.bowl.maidens, dots: stat.bowl.dots },
+            fld:  { catches: stat.fld.catches, stumpings: stat.fld.stumpings, runoutDirect: stat.fld.runoutDirect, runoutAssist: stat.fld.runoutAssist },
+          };
+        }
+        setStats(updatedStats);
+        setApiStatus("live");
+        setStatus(`✓ API: ${matched} players matched from live scorecard.`);
+        setPollError("");
+      },
+      onError: (err) => {
+        setApiStatus("error");
+        setPollError(err?.message || "API error");
+      },
+    });
+
+    // Override fetch to use stored key
+    poller._apiKey = apiKey;
+    poller.setMatch(selectedMatch);
+    poller.start();
+    pollerRef.current = poller;
+  };
+
+  const stopPolling = () => {
+    pollerRef.current?.stop();
+    setPolling(false);
+    setApiStatus("");
+  };
+
+  useEffect(() => () => pollerRef.current?.stop(), []);
+
+  // Fetch match list on mount if key is set
+  useEffect(() => {
+    if (!apiKey || !isHost) return;
+    const poller = new LiveScorePoller({
+      onMatchList: setLiveMatches,
+      onError: () => {},
+    });
+    poller.start();
+    pollerRef.current = poller;
+    return () => poller.stop();
+  }, [apiKey, isHost]); // eslint-disable-line
 
   const computePoints = (pid) => {
     const stat = stats[String(pid)];
@@ -225,6 +320,8 @@ export function ScoreEntryPage({ leagueCode }) {
     );
   }
 
+  const hasKey = !!apiKey;
+
   return (
     <div>
       {/* ── Header ── */}
@@ -233,9 +330,19 @@ export function ScoreEntryPage({ leagueCode }) {
           <div>
             <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'Playfair Display', Georgia, serif" }}>
               Score Entry
+              {apiStatus === "live" && (
+                <span style={{ marginLeft: 10, fontSize: 11, color: "var(--green)", fontFamily: "sans-serif", fontWeight: 700 }}>
+                  ● LIVE
+                </span>
+              )}
+              {apiStatus === "pulling" && (
+                <span style={{ marginLeft: 10, fontSize: 11, color: "var(--gold)", fontFamily: "sans-serif" }}>
+                  ● Connecting…
+                </span>
+              )}
             </div>
             <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 2 }}>
-              Manual override · Auto-scoring runs every 30 min via cron
+              {lastPoll ? `Last updated ${lastPoll.toLocaleTimeString()}` : "Host admin · Stats auto-save as you type"}
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -260,47 +367,95 @@ export function ScoreEntryPage({ leagueCode }) {
         )}
       </div>
 
-      {/* ── Auto-scoring status panel ── */}
+      {/* ── Live API Panel ── */}
       <div className="panel" style={{ marginBottom: 12 }}>
         <div className="panel-head">
           <div style={{ fontWeight: 700, fontSize: 14 }}>
-            ⚡ Auto-Scoring
+            🔴 Live Score API
           </div>
-          <span className="pill green" style={{ fontSize: 9 }}>Fully Automatic</span>
+          {hasKey && (
+            <button className="mini danger" onClick={() => { localStorage.removeItem("cricket_api_key"); setApiKey(""); }} type="button">
+              Remove Key
+            </button>
+          )}
         </div>
+
         <div style={{ padding: 14 }}>
-          <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "flex-start" }}>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 13, color: "var(--text-dim)", lineHeight: 1.7 }}>
-                Scores are updated automatically every <strong style={{ color: "var(--text)" }}>30 minutes</strong> during
-                IPL match hours via the Vercel cron function. No action required — just set your lineup before the week starts.
+          {!hasKey ? (
+            /* API key setup */
+            <div>
+              <div style={{ fontSize: 13, color: "var(--text-dim)", marginBottom: 12, lineHeight: 1.6 }}>
+                Connect to the <strong style={{ color: "var(--text)" }}>Cricbuzz Cricket API</strong> via RapidAPI to pull live scorecards automatically.
+                Stats will sync every 30 seconds during active matches.
               </div>
-              {league?.season?.lastAutoUpdate && (
-                <div style={{ marginTop: 8, fontSize: 12, color: "var(--green)" }}>
-                  ✓ Last auto-update: {new Date(league.season.lastAutoUpdate).toLocaleString()}
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <input
+                  className="search-box"
+                  value={apiKeyInput}
+                  onChange={e => setApiKeyInput(e.target.value)}
+                  placeholder="Paste your RapidAPI key…"
+                  type="password"
+                  style={{ flex: 1, minWidth: 200 }}
+                />
+                <button className="primary" onClick={saveApiKey} disabled={!apiKeyInput.trim()} type="button">
+                  Save Key
+                </button>
+              </div>
+              <div style={{ marginTop: 10, fontSize: 11, color: "var(--text-muted)" }}>
+                Get a free key at rapidapi.com → search "Cricbuzz Cricket API" → subscribe to Basic plan.
+                The key is stored only in your browser's localStorage.
+              </div>
+            </div>
+          ) : (
+            /* Match selector + controls */
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <select
+                  value={selectedMatch}
+                  onChange={e => setSelectedMatch(e.target.value)}
+                  style={{ flex: 1, minWidth: 200 }}
+                >
+                  <option value="">— Select live IPL match —</option>
+                  {liveMatches.map(m => (
+                    <option key={m.matchId} value={m.matchId}>
+                      {m.team1?.teamSName} vs {m.team2?.teamSName}
+                      {m.status ? ` · ${m.status}` : ""}
+                    </option>
+                  ))}
+                </select>
+
+                {!polling ? (
+                  <button className="primary" onClick={startPolling} disabled={!selectedMatch} type="button">
+                    ▶ Start Live Pull
+                  </button>
+                ) : (
+                  <button className="danger" onClick={stopPolling} type="button">
+                    ■ Stop
+                  </button>
+                )}
+
+                {liveMatches.length === 0 && (
+                  <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                    No live IPL matches found
+                  </span>
+                )}
+              </div>
+
+              {pollError && (
+                <div style={{ fontSize: 12, color: "var(--red)", padding: "8px 12px",
+                  background: "rgba(248,113,113,0.08)", borderRadius: "var(--radius-sm)",
+                  border: "1px solid rgba(248,113,113,0.2)" }}>
+                  ⚠ API error: {pollError}
+                  <span style={{ marginLeft: 8, color: "var(--text-dim)" }}>— manual entry still works below</span>
                 </div>
               )}
-              {!league?.season?.lastAutoUpdate && (
-                <div style={{ marginTop: 8, fontSize: 12, color: "var(--text-muted)" }}>
-                  Auto-scoring will begin when IPL matches go live.
-                </div>
-              )}
-            </div>
-            <div style={{
-              background: "var(--bg2)", border: "1px solid var(--border)",
-              borderRadius: "var(--radius)", padding: "10px 14px", fontSize: 11,
-              color: "var(--text-dim)", minWidth: 200,
-            }}>
-              <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: 6, fontSize: 12 }}>Setup checklist</div>
-              <div>✓ Vercel cron configured</div>
-              <div style={{ color: process.env.REACT_APP_CRON_ACTIVE ? "var(--green)" : "var(--text-dim)" }}>
-                {process.env.REACT_APP_RAPIDAPI_KEY ? "✓" : "○"} RAPIDAPI_KEY in Vercel env vars
+
+              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+                ✓ API key set · Polls every 30s · Stats auto-write to Firebase as they arrive
+                · All league members see updates in real-time
               </div>
-              <div>○ FIREBASE_SERVICE_ACCOUNT in Vercel env vars</div>
-              <div>○ FIREBASE_DATABASE_URL in Vercel env vars</div>
-              <div>○ CRON_SECRET in Vercel env vars</div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 

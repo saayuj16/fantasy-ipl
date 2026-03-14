@@ -131,6 +131,11 @@ export function DraftPage({ leagueCode }) {
 
   const activeSlots = useMemo(() => TEAM_SLOTS.slice(0, teamCount), [teamCount]);
   const previewSlots = useMemo(() => previewRoom?.slots ?? EMPTY_OBJ, [previewRoom?.slots]);
+  const previewSlotLabel = (slotId) => {
+    const n = previewSlots?.[slotId]?.name;
+    const cleaned = typeof n === "string" ? n.trim() : "";
+    return cleaned ? cleaned : slotId;
+  };
   const getPreviewSlotStatus = useMemo(() => (slotId) => previewSlots[slotId] || null, [previewSlots]);
 
   useEffect(() => {
