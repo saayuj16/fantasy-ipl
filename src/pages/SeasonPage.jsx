@@ -6,7 +6,7 @@ import { subscribeLeague, getWeekSchedule } from "../services/leagueApi";
 import { WeekPicker } from "../components/WeekPicker";
 import { MatchupCard } from "../components/MatchupCard";
 import { waiverWindowLabel } from "../services/waiverApi";
-import { FANTASY_WEEKS, weekLabel, getCurrentFantasyWeek } from "../services/iplSchedule";
+import { FANTASY_WEEKS, getCurrentFantasyWeek } from "../services/iplSchedule";
 
 export function SeasonPage({ leagueCode }) {
   const [league, setLeague] = useState(null);
