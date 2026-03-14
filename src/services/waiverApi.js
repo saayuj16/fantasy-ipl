@@ -7,7 +7,7 @@ import { ref, get, update, push, onValue } from "firebase/database";
 
 export const WAIVER_OPEN_HOURS  = 24;   // window opens 24h before week
 export const MAX_SQUAD          = 15;
-export const ROLE_LIMITS        = { BAT: 5, BOWL: 5, ALLROUND: 3, WK: 2 };
+export const ROLE_LIMITS        = { BAT: 5, BOWL: 5, ALR: 3, WK: 2 };
 
 // ── Helpers ────────────────────────────────────────────────────
 

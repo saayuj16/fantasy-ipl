@@ -277,7 +277,6 @@ export function MatchupPage({ leagueCode }) {
                 total += pts * (pid === captainId ? 2 : pid === vcId ? 1.5 : 1);
               }
               total = Math.round(total);
-              const isWinning = i === 0 || total > 0;
               return (
                 <React.Fragment key={team}>
                   {i === 1 && <div style={{ color: "var(--text-muted)", fontSize: 14, fontWeight: 700 }}>VS</div>}

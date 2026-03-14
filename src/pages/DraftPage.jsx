@@ -4,13 +4,13 @@ import { auth, db } from "../firebase";
 import { players as allPlayers } from "../players";
 import { ref, onValue, get, set, update, runTransaction } from "firebase/database";
 
-const ROLE_LIMITS = { BAT: 5, BOWL: 5, ALLROUND: 3, WK: 2 };
+const ROLE_LIMITS = { BAT: 5, BOWL: 5, ALR: 3, WK: 2 };
 const MAX_SQUAD = 15;
 const TEAM_SLOTS = [
   "Team 1","Team 2","Team 3","Team 4","Team 5","Team 6",
   "Team 7","Team 8","Team 9","Team 10","Team 11","Team 12"
 ];
-const ROLE_OPTIONS = ["ALL", "BAT", "BOWL", "ALLROUND", "WK"];
+const ROLE_OPTIONS = ["ALL", "BAT", "BOWL", "ALR", "WK"];
 const EMPTY_OBJ = {};
 const EMPTY_ARR = [];
 const EMPTY_PICKS = [];
@@ -208,7 +208,7 @@ export function DraftPage({ leagueCode }) {
 
   const myTeam = useMemo(() => teams.find((t) => t.name === teamSlot) || null, [teams, teamSlot]);
   const myCounts = useMemo(() => {
-    const counts = { BAT: 0, BOWL: 0, ALLROUND: 0, WK: 0 };
+    const counts = { BAT: 0, BOWL: 0, ALR: 0, WK: 0 };
     const ids = myTeam?.squadIds || EMPTY_ARR;
     for (const id of ids) {
       const p = playerById.get(String(id)) || playersObj[String(id)];
@@ -220,7 +220,7 @@ export function DraftPage({ leagueCode }) {
   const myDeficits = useMemo(() => ({
     BAT: ROLE_LIMITS.BAT - myCounts.BAT,
     BOWL: ROLE_LIMITS.BOWL - myCounts.BOWL,
-    ALLROUND: ROLE_LIMITS.ALLROUND - myCounts.ALLROUND,
+    ALR: ROLE_LIMITS.ALR - myCounts.ALR,
     WK: ROLE_LIMITS.WK - myCounts.WK
   }), [myCounts]);
   const neededRolesSorted = useMemo(() => (
@@ -256,7 +256,7 @@ export function DraftPage({ leagueCode }) {
   }, [picks]);
 
   function computeTeamCounts(team) {
-    const counts = { BAT: 0, BOWL: 0, ALLROUND: 0, WK: 0 };
+    const counts = { BAT: 0, BOWL: 0, ALR: 0, WK: 0 };
     const squadIds = team?.squadIds || EMPTY_ARR;
     for (const id of squadIds) {
       const pl = playerById.get(String(id));
@@ -509,7 +509,7 @@ export function DraftPage({ leagueCode }) {
         const team = room.teams[tIdx];
         const squadIds = team.squadIds || EMPTY_ARR;
         if (squadIds.length >= MAX_SQUAD) return room;
-        const roleCounts = { BAT: 0, BOWL: 0, ALLROUND: 0, WK: 0 };
+        const roleCounts = { BAT: 0, BOWL: 0, ALR: 0, WK: 0 };
         for (const id of squadIds) {
           const p2 = room.players?.[String(id)];
           if (!p2) continue;
@@ -561,7 +561,7 @@ export function DraftPage({ leagueCode }) {
           if (tIdx < 0) return room;
           const team = room.teams[tIdx];
           const squadIds = team.squadIds || EMPTY_ARR;
-          const roleCounts = { BAT: 0, BOWL: 0, ALLROUND: 0, WK: 0 };
+          const roleCounts = { BAT: 0, BOWL: 0, ALR: 0, WK: 0 };
           for (const id of squadIds) {
             const p2 = room.players?.[String(id)];
             if (!p2) continue;
@@ -570,7 +570,7 @@ export function DraftPage({ leagueCode }) {
           const deficits = {
             BAT: ROLE_LIMITS.BAT - roleCounts.BAT,
             BOWL: ROLE_LIMITS.BOWL - roleCounts.BOWL,
-            ALLROUND: ROLE_LIMITS.ALLROUND - roleCounts.ALLROUND,
+            ALR: ROLE_LIMITS.ALR - roleCounts.ALR,
             WK: ROLE_LIMITS.WK - roleCounts.WK
           };
           const available = Object.values(room.players || EMPTY_OBJ).filter((p) => !p.drafted);
@@ -789,7 +789,7 @@ export function DraftPage({ leagueCode }) {
         <div className="myteam-right">
           <span>BAT {myCounts.BAT}/{ROLE_LIMITS.BAT}</span>
           <span>BOWL {myCounts.BOWL}/{ROLE_LIMITS.BOWL}</span>
-          <span>ALLROUND {myCounts.ALLROUND}/{ROLE_LIMITS.ALLROUND}</span>
+          <span>ALR {myCounts.ALR}/{ROLE_LIMITS.ALR}</span>
           <span>WK {myCounts.WK}/{ROLE_LIMITS.WK}</span>
           <span className="needs">Need: {neededRolesSorted.length ? neededRolesSorted.map((x) => `${x.role}(${x.deficit})`).join(", ") : "Balanced"}</span>
         </div>
@@ -923,7 +923,7 @@ export function DraftPage({ leagueCode }) {
                 </div>
 
                 <p style={{ marginTop: 8 }}>
-                  BAT: {counts.BAT}/{ROLE_LIMITS.BAT} | BOWL: {counts.BOWL}/{ROLE_LIMITS.BOWL} | ALLROUND: {counts.ALLROUND}/{ROLE_LIMITS.ALLROUND} | WK:{" "}
+                  BAT: {counts.BAT}/{ROLE_LIMITS.BAT} | BOWL: {counts.BOWL}/{ROLE_LIMITS.BOWL} | ALR: {counts.ALR}/{ROLE_LIMITS.ALR} | WK:{" "}
                   {counts.WK}/{ROLE_LIMITS.WK}
                 </p>
 

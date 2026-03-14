@@ -1,5 +1,5 @@
 // src/pages/LineupPage.jsx
-// Weekly lineup: 1 WK + 3 BAT + 3 BOWL + 2 ALLROUND + 2 FLEX
+// Weekly lineup: 1 WK + 3 BAT + 3 BOWL + 2 ALR + 2 FLEX
 // WK can fill BAT slots. BAT cannot fill WK slots.
 // Lineup locks once weekStartTime passes.
 import React, { useEffect, useMemo, useState, useCallback } from "react";
@@ -25,10 +25,10 @@ const SLOT_DEFINITIONS = [
   { id: "bowl1", label: "BOWL 1", eligible: ["BOWL"]                     },
   { id: "bowl2", label: "BOWL 2", eligible: ["BOWL"]                     },
   { id: "bowl3", label: "BOWL 3", eligible: ["BOWL"]                     },
-  { id: "ar1",   label: "AR 1",   eligible: ["ALLROUND"]                 },
-  { id: "ar2",   label: "AR 2",   eligible: ["ALLROUND"]                 },
-  { id: "flex1", label: "FLEX 1", eligible: ["BAT","BOWL","ALLROUND","WK"] },
-  { id: "flex2", label: "FLEX 2", eligible: ["BAT","BOWL","ALLROUND","WK"] },
+  { id: "ar1",   label: "AR 1",   eligible: ["ALR"]                 },
+  { id: "ar2",   label: "AR 2",   eligible: ["ALR"]                 },
+  { id: "flex1", label: "FLEX 1", eligible: ["BAT","BOWL","ALR","WK"] },
+  { id: "flex2", label: "FLEX 2", eligible: ["BAT","BOWL","ALR","WK"] },
 ];
 
 const SLOT_LABELS = {
@@ -497,7 +497,7 @@ export function LineupPage({ leagueCode }) {
           <span style={{ color: "var(--purple)", fontWeight: 700 }}>WK</span> — WK slot only
           <span style={{ color: "var(--blue)", fontWeight: 700 }}>BAT</span> — BAT or WK
           <span style={{ color: "var(--green)", fontWeight: 700 }}>BOWL</span> — BOWL only
-          <span style={{ color: "var(--gold)", fontWeight: 700 }}>AR</span> — ALLROUND only
+          <span style={{ color: "var(--gold)", fontWeight: 700 }}>AR</span> — ALR only
           <span style={{ fontWeight: 700 }}>FLEX</span> — Any role
           <span style={{ marginLeft: "auto" }}>C = 2× pts · VC = 1.5× pts</span>
         </div>

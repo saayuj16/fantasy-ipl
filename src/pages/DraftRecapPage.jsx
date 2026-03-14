@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { IPL_TEAMS } from "../players";
 
-const ROLE_ORDER = ["WK", "BAT", "ALLROUND", "BOWL"];
+const ROLE_ORDER = ["WK", "BAT", "ALR", "BOWL"];
 
 export function DraftRecapPage({ leagueCode, room, league }) {
   const [viewMode, setViewMode] = useState("board"); // "board" | "team"

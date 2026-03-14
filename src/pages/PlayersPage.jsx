@@ -3,8 +3,8 @@
 import React, { useMemo, useState } from "react";
 import { IPL_TEAMS } from "../players";
 
-const ROLE_ORDER = ["WK","BAT","ALLROUND","BOWL"];
-const ROLE_FILTER_OPTIONS = ["ALL","WK","BAT","ALLROUND","BOWL"];
+const ROLE_ORDER = ["WK","BAT","ALR","BOWL"];
+const ROLE_FILTER_OPTIONS = ["ALL","WK","BAT","ALR","BOWL"];
 
 function TrendSparkline({ values = [], height = 32, width = 80 }) {
   if (values.length < 2) return null;
@@ -215,8 +215,8 @@ export function PlayersPage({ league, room }) {
   const [sortBy,     setSortBy]     = useState("pts"); // pts | name | team | role
   const [selectedPlayer, setSelectedPlayer] = useState(null);
 
-  const playerMap  = room?.players || {};
-  const allTeams   = room?.teams   || [];
+  const playerMap  = useMemo(() => room?.players || {}, [room]);
+  const allTeams   = useMemo(() => room?.teams   || [], [room]);
   const totalTeams = allTeams.length;
 
   // Build roster lookup: playerId → fantasy team name
@@ -245,12 +245,8 @@ export function PlayersPage({ league, room }) {
     return weeks.length ? pp[String(weeks[0])] || {} : {};
   }, [league]);
 
-  // All players: from room.players (drafted) + all 249 undrafted
-  const allPlayers = useMemo(() => {
-    const inRoom = new Set(Object.keys(playerMap));
-    // Import all players from players.js via room, supplemented by static list
-    return Object.values(playerMap);
-  }, [playerMap]);
+  // All players from room
+  const allPlayers = useMemo(() => Object.values(playerMap), [playerMap]);
 
   // IPL teams list for filter
   const iplTeams = useMemo(() => {

@@ -260,7 +260,7 @@ export function WaiverPage({ leagueCode }) {
           <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
             <input className="search-box" placeholder="Search free agents…" value={search}
               onChange={e => setSearch(e.target.value)} style={{ flex: 1, minWidth: 160 }} />
-            {["ALL", "BAT", "BOWL", "ALLROUND", "WK"].map(r => (
+            {["ALL", "BAT", "BOWL", "ALR", "WK"].map(r => (
               <button key={r}
                 className={roleFilter === r ? "primary" : "mini"}
                 onClick={() => setRoleFilter(r)}
