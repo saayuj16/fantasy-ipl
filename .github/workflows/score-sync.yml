@@ -1,0 +1,24 @@
+name: IPL Score Sync
+
+on:
+  schedule:
+    - cron: '0,30 8-18 * * *'
+  workflow_dispatch:
+
+jobs:
+  sync-scores:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call score sync endpoint
+        run: |
+          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" \
+            -X GET \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.VERCEL_APP_URL }}/api/cron-scores")
+          echo "Response status: $RESPONSE"
+          if [ "$RESPONSE" -eq 200 ]; then
+            echo "✅ Score sync successful"
+          else
+            echo "❌ Score sync failed with status $RESPONSE"
+            exit 1
+          fi
