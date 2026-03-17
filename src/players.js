@@ -92,7 +92,7 @@ export const players = [
   { id: 72,  name: "Tom Banton",           role: "WK",   team: "GT",   drafted: false }, // WK-bat
   { id: 73,  name: "Ashok Sharma",         role: "BOWL", team: "GT",   drafted: false }, // bowler
   { id: 74,  name: "Luke Wood",            role: "BOWL", team: "GT",   drafted: false },
-  { id: 75,  name: "Prithvi Raj",          role: "BAT",  team: "GT",   drafted: false },
+  { id: 75,  name: "Prithvi Raj",          role: "BOWL",  team: "GT",   drafted: false },
 
   // ── KKR ──────────────────────────────────────────────────────
   { id: 76,  name: "Sunil Narine",         role: "ALR",  team: "KKR",  drafted: false },
@@ -109,29 +109,29 @@ export const players = [
   { id: 87,  name: "Umran Malik",          role: "BOWL", team: "KKR",  drafted: false },
   { id: 88,  name: "Cameron Green",        role: "ALR",  team: "KKR",  drafted: false },
   { id: 89,  name: "Matheesha Pathirana",  role: "BOWL", team: "KKR",  drafted: false },
-  { id: 90,  name: "Tejasvi Singh",        role: "BOWL", team: "KKR",  drafted: false },
+  { id: 90,  name: "Tejasvi Dahiya",        role: "WK", team: "KKR",  drafted: false },
   { id: 91,  name: "Finn Allen",           role: "WK",   team: "KKR",  drafted: false }, // WK-bat
   { id: 92,  name: "Rachin Ravindra",      role: "ALR",  team: "KKR",  drafted: false },
   { id: 93,  name: "Tim Seifert",          role: "WK",   team: "KKR",  drafted: false },
   { id: 94,  name: "Akash Deep",           role: "BOWL", team: "KKR",  drafted: false },
   { id: 95,  name: "Rahul Tripathi",       role: "BAT",  team: "KKR",  drafted: false },
-  { id: 96,  name: "Prashant Solanki",     role: "ALR",  team: "KKR",  drafted: false }, // spin ALR
+  { id: 96,  name: "Prashant Solanki",     role: "BOWL",  team: "KKR",  drafted: false }, // spin ALR
   { id: 97,  name: "Kartik Tyagi",         role: "BOWL", team: "KKR",  drafted: false },
-  { id: 98,  name: "Sarthak Ranjan",       role: "WK",   team: "KKR",  drafted: false }, // WK
-  { id: 99,  name: "Daksh Kamra",          role: "BOWL", team: "KKR",  drafted: false },
+  { id: 98,  name: "Sarthak Ranjan",       role: "BAT",   team: "KKR",  drafted: false }, // WK
+  { id: 99,  name: "Daksh Kamra",          role: "ALR", team: "KKR",  drafted: false },
 
   // ── LSG ──────────────────────────────────────────────────────
   { id: 100, name: "Rishabh Pant",         role: "WK",   team: "LSG",  drafted: false },
   { id: 101, name: "Nicholas Pooran",      role: "WK",   team: "LSG",  drafted: false },
-  { id: 102, name: "Mitchell Marsh",       role: "ALR",  team: "LSG",  drafted: false },
+  { id: 102, name: "Mitchell Marsh",       role: "BAT",  team: "LSG",  drafted: false },
   { id: 103, name: "Avesh Khan",           role: "BOWL", team: "LSG",  drafted: false },
   { id: 104, name: "Mayank Yadav",         role: "BOWL", team: "LSG",  drafted: false },
   { id: 105, name: "Mohsin Khan",          role: "BOWL", team: "LSG",  drafted: false }, // ← FIXED: bowler
   { id: 106, name: "Aiden Markram",        role: "ALR",  team: "LSG",  drafted: false }, // ALR
   { id: 107, name: "Abdul Samad",          role: "BAT",  team: "LSG",  drafted: false },
   { id: 108, name: "Ayush Badoni",         role: "BAT",  team: "LSG",  drafted: false },
-  { id: 109, name: "Arshin Kulkarni",      role: "ALR",  team: "LSG",  drafted: false }, // ALR
-  { id: 110, name: "Matthew Breetzke",     role: "BAT",  team: "LSG",  drafted: false }, // batter (not WK in IPL)
+  { id: 109, name: "Arshin Kulkarni",      role: "BAT",  team: "LSG",  drafted: false }, // ALR
+  { id: 110, name: "Matthew Breetzke",     role: "WK",  team: "LSG",  drafted: false }, // batter (not WK in IPL)
   { id: 111, name: "Shahbaz Ahmed",        role: "ALR",  team: "LSG",  drafted: false },
   { id: 112, name: "Manimaran Siddharth",  role: "BOWL", team: "LSG",  drafted: false },
   { id: 113, name: "Digvesh Rathi",        role: "BOWL", team: "LSG",  drafted: false },
@@ -139,9 +139,9 @@ export const players = [
   { id: 115, name: "Prince Yadav",         role: "BOWL", team: "LSG",  drafted: false }, // bowler
   { id: 116, name: "Akash Singh",          role: "BOWL", team: "LSG",  drafted: false },
   { id: 117, name: "Mohammed Shami",       role: "BOWL", team: "LSG",  drafted: false },
-  { id: 118, name: "Arjun Tendulkar",      role: "ALR",  team: "LSG",  drafted: false }, // pace ALR
+  { id: 118, name: "Arjun Tendulkar",      role: "BOWL",  team: "LSG",  drafted: false }, // pace ALR
   { id: 119, name: "Josh Inglis",          role: "WK",   team: "LSG",  drafted: false },
-  { id: 120, name: "Mukul Choudhary",      role: "BOWL", team: "LSG",  drafted: false },
+  { id: 120, name: "Mukul Choudhary",      role: "WK", team: "LSG",  drafted: false },
   { id: 121, name: "Akshat Raghuwanshi",   role: "BAT",  team: "LSG",  drafted: false }, // batter
   { id: 122, name: "Wanindu Hasaranga",    role: "ALR",  team: "LSG",  drafted: false },
   { id: 123, name: "Anrich Nortje",        role: "BOWL", team: "LSG",  drafted: false },
@@ -166,13 +166,13 @@ export const players = [
   { id: 140, name: "Corbin Bosch",         role: "ALR",  team: "MI",   drafted: false },
   { id: 141, name: "Mitchell Santner",     role: "ALR",  team: "MI",   drafted: false },
   { id: 142, name: "Shardul Thakur",       role: "ALR",  team: "MI",   drafted: false }, // ALR
-  { id: 143, name: "Sherfane Rutherford",  role: "ALR",  team: "MI",   drafted: false }, // ALR
+  { id: 143, name: "Sherfane Rutherford",  role: "BAT",  team: "MI",   drafted: false }, // ALR
   { id: 144, name: "Mayank Markande",      role: "BOWL", team: "MI",   drafted: false },
   { id: 145, name: "Quinton de Kock",      role: "WK",   team: "MI",   drafted: false },
   { id: 146, name: "Atharva Ankolekar",    role: "ALR",  team: "MI",   drafted: false }, // spin ALR
   { id: 147, name: "Mohammad Izhar",       role: "BOWL", team: "MI",   drafted: false },
-  { id: 148, name: "Danish Malewar",       role: "BOWL", team: "MI",   drafted: false },
-  { id: 149, name: "Mayank Rawat",         role: "WK",   team: "MI",   drafted: false }, // WK
+  { id: 148, name: "Danish Malewar",       role: "BAT", team: "MI",   drafted: false },
+  { id: 149, name: "Mayank Rawat",         role: "ALR",   team: "MI",   drafted: false }, // WK
 
   // ── PBKS ─────────────────────────────────────────────────────
   { id: 150, name: "Shreyas Iyer",         role: "BAT",  team: "PBKS", drafted: false },
@@ -183,7 +183,7 @@ export const players = [
   { id: 155, name: "Prabhsimran Singh",    role: "WK",   team: "PBKS", drafted: false },
   { id: 156, name: "Marcus Stoinis",       role: "ALR",  team: "PBKS", drafted: false },
   { id: 157, name: "Lockie Ferguson",      role: "BOWL", team: "PBKS", drafted: false },
-  { id: 158, name: "Musheer Khan",         role: "BAT",  team: "PBKS", drafted: false },
+  { id: 158, name: "Musheer Khan",         role: "ALR",  team: "PBKS", drafted: false },
   { id: 159, name: "Nehal Wadhera",        role: "BAT",  team: "PBKS", drafted: false },
   { id: 160, name: "Priyansh Arya",        role: "BAT",  team: "PBKS", drafted: false },
   { id: 161, name: "Harnoor Singh Pannu",  role: "BAT",  team: "PBKS", drafted: false },
@@ -195,7 +195,7 @@ export const players = [
   { id: 167, name: "Yash Thakur",          role: "BOWL", team: "PBKS", drafted: false },
   { id: 168, name: "Suryansh Shedge",      role: "ALR",  team: "PBKS", drafted: false }, // ALR
   { id: 169, name: "Vishnu Vinod",         role: "WK",   team: "PBKS", drafted: false },
-  { id: 170, name: "Pyla Avinash",         role: "BOWL", team: "PBKS", drafted: false }, // bowler
+  { id: 170, name: "Pyla Avinash",         role: "BAT", team: "PBKS", drafted: false }, // bowler
   { id: 171, name: "Ben Dwarshuis",        role: "BOWL", team: "PBKS", drafted: false },
   { id: 172, name: "Cooper Connolly",      role: "ALR",  team: "PBKS", drafted: false },
   { id: 173, name: "Vishal Nishad",        role: "BOWL", team: "PBKS", drafted: false }, // bowler
@@ -209,22 +209,22 @@ export const players = [
   { id: 179, name: "Dhruv Jurel",          role: "WK",   team: "RR",   drafted: false },
   { id: 180, name: "Sam Curran",           role: "ALR",  team: "RR",   drafted: false },
   { id: 181, name: "Ravindra Jadeja",      role: "ALR",  team: "RR",   drafted: false },
-  { id: 182, name: "Donovan Ferreira",     role: "ALR",  team: "RR",   drafted: false },
+  { id: 182, name: "Donovan Ferreira",     role: "BAT",  team: "RR",   drafted: false },
   { id: 183, name: "Shimron Hetmyer",      role: "BAT",  team: "RR",   drafted: false },
-  { id: 184, name: "Shubham Dubey",        role: "ALR",  team: "RR",   drafted: false }, // ALR
+  { id: 184, name: "Shubham Dubey",        role: "BAT",  team: "RR",   drafted: false }, // ALR
   { id: 185, name: "Kwena Maphaka",        role: "BOWL", team: "RR",   drafted: false }, // pace bowler
   { id: 186, name: "Nandre Burger",        role: "BOWL", team: "RR",   drafted: false },
-  { id: 187, name: "Lhuan-Dre Pretorius",  role: "ALR",  team: "RR",   drafted: false }, // pace ALR
+  { id: 187, name: "Lhuan-Dre Pretorius",  role: "WK",  team: "RR",   drafted: false }, // pace ALR
   { id: 188, name: "Sandeep Sharma",       role: "BOWL", team: "RR",   drafted: false },
   { id: 189, name: "Tushar Deshpande",     role: "BOWL", team: "RR",   drafted: false },
-  { id: 190, name: "Yudhvir Singh Charak", role: "BOWL", team: "RR",   drafted: false },
+  { id: 190, name: "Yudhvir Singh Charak", role: "ALR", team: "RR",   drafted: false },
   { id: 191, name: "Ravi Bishnoi",         role: "BOWL", team: "RR",   drafted: false },
   { id: 192, name: "Adam Milne",           role: "BOWL", team: "RR",   drafted: false },
-  { id: 193, name: "Ravi Singh",           role: "BOWL", team: "RR",   drafted: false },
+  { id: 193, name: "Ravi Singh",           role: "BAT", team: "RR",   drafted: false },
   { id: 194, name: "Sushant Mishra",       role: "BOWL", team: "RR",   drafted: false },
   { id: 195, name: "Kuldeep Sen",          role: "BOWL", team: "RR",   drafted: false },
   { id: 196, name: "Vignesh Puthur",       role: "BOWL", team: "RR",   drafted: false }, // bowler
-  { id: 197, name: "Yash Punja",           role: "BAT",  team: "RR",   drafted: false },
+  { id: 197, name: "Yash Punja",           role: "BOWL",  team: "RR",   drafted: false },
   { id: 198, name: "Aman Rao",             role: "BAT",  team: "RR",   drafted: false },
   { id: 199, name: "Brijesh Sharma",       role: "BOWL", team: "RR",   drafted: false },
 
@@ -250,10 +250,10 @@ export const players = [
   { id: 218, name: "Mangesh Yadav",        role: "BOWL", team: "RCB",  drafted: false },
   { id: 219, name: "Jacob Duffy",          role: "BOWL", team: "RCB",  drafted: false },
   { id: 220, name: "Jordan Cox",           role: "WK",   team: "RCB",  drafted: false }, // WK
-  { id: 221, name: "Satvik Deswal",        role: "WK",   team: "RCB",  drafted: false },
+  { id: 221, name: "Satvik Deswal",        role: "BOWL",   team: "RCB",  drafted: false },
   { id: 222, name: "Vicky Ostwal",         role: "BOWL", team: "RCB",  drafted: false },
-  { id: 223, name: "Vihaan Malhotra",      role: "BOWL", team: "RCB",  drafted: false },
-  { id: 224, name: "Kanishk Chouhan",      role: "BAT",  team: "RCB",  drafted: false },
+  { id: 223, name: "Vihaan Malhotra",      role: "BAT", team: "RCB",  drafted: false },
+  { id: 224, name: "Kanishk Chouhan",      role: "ALR",  team: "RCB",  drafted: false },
 
   // ── SRH ──────────────────────────────────────────────────────
   { id: 225, name: "Pat Cummins",          role: "ALR",  team: "SRH",  drafted: false }, // pace ALR
@@ -265,7 +265,7 @@ export const players = [
   { id: 231, name: "Harshal Patel",        role: "BOWL", team: "SRH",  drafted: false },
   { id: 232, name: "Brydon Carse",         role: "ALR",  team: "SRH",  drafted: false }, // pace ALR
   { id: 233, name: "Kamindu Mendis",       role: "ALR",  team: "SRH",  drafted: false },
-  { id: 234, name: "Harsh Dubey",          role: "BOWL", team: "SRH",  drafted: false },
+  { id: 234, name: "Harsh Dubey",          role: "ALR", team: "SRH",  drafted: false },
   { id: 235, name: "Jaydev Unadkat",       role: "BOWL", team: "SRH",  drafted: false },
   { id: 236, name: "R Smaran",             role: "BAT",  team: "SRH",  drafted: false }, // batter
   { id: 237, name: "Aniket Verma",         role: "BAT",  team: "SRH",  drafted: false }, // batter
@@ -273,12 +273,12 @@ export const players = [
   { id: 239, name: "Zeeshan Ansari",       role: "BOWL", team: "SRH",  drafted: false },
   { id: 240, name: "Liam Livingstone",     role: "ALR",  team: "SRH",  drafted: false }, // ALR
   { id: 241, name: "Jack Edwards",         role: "ALR",  team: "SRH",  drafted: false }, // ALR
-  { id: 242, name: "Salil Arora",          role: "BOWL", team: "SRH",  drafted: false }, // bowler
+  { id: 242, name: "Salil Arora",          role: "WK", team: "SRH",  drafted: false }, // bowler
   { id: 243, name: "Shivam Mavi",          role: "BOWL", team: "SRH",  drafted: false },
-  { id: 244, name: "Shivang Kumar",        role: "BOWL", team: "SRH",  drafted: false },
+  { id: 244, name: "Shivang Kumar",        role: "ALR", team: "SRH",  drafted: false },
   { id: 245, name: "Krains Fuletra",       role: "ALR",  team: "SRH",  drafted: false },
   { id: 246, name: "Praful Hinge",         role: "BOWL", team: "SRH",  drafted: false },
-  { id: 247, name: "Amit Kumar",           role: "BOWL", team: "SRH",  drafted: false },
+  { id: 247, name: "Amit Kumar",           role: "BAT", team: "SRH",  drafted: false },
   { id: 248, name: "Onkar Tarmale",        role: "BOWL", team: "SRH",  drafted: false },
   { id: 249, name: "Sakib Hussain",        role: "BOWL", team: "SRH",  drafted: false },
 ];
