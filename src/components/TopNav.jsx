@@ -45,7 +45,6 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
     });
     return () => { u1(); };
   }, [uid, leagueCode]);
-  }, [uid, leagueCode]);
 
   useEffect(() => {
     const handler = (e) => { if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false); };

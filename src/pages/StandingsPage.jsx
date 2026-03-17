@@ -55,17 +55,28 @@ const STREAK_COLOR = { W: "var(--green)", L: "var(--red)", T: "var(--text-dim)" 
 
 export function StandingsPage({ leagueCode }) {
   const [league, setLeague] = useState(null);
+  const [room,   setRoom]   = useState(null);
 
   useEffect(() => {
     const code = (leagueCode || "").trim().toUpperCase();
     if (!code) { setLeague(null); return; }
-    const unsub = onValue(ref(db, `leagues/${code}`), snap => setLeague(snap.val() || null));
-    return () => unsub();
+    const u1 = onValue(ref(db, `leagues/${code}`), snap => setLeague(snap.val() || null));
+    const u2 = onValue(ref(db, `rooms/${code}`),   snap => setRoom(snap.val()   || null));
+    return () => { u1(); u2(); };
   }, [leagueCode]);
 
   const rows = useMemo(() => computeRows(league), [league]);
   const playoffTeams = Number(league?.season?.config?.playoffTeams || 4);
-  const playoffLine = playoffTeams;
+  const playoffLine  = playoffTeams;
+  const teamCustom   = room?.teamCustom || {};
+
+  const getTeamDisplay = (slotId) => ({
+    name:   teamCustom[slotId]?.name   || room?.slots?.[slotId]?.name || slotId,
+    color:  teamCustom[slotId]?.color  || "var(--gold)",
+    emoji:  teamCustom[slotId]?.emoji  || "🏏",
+    imgUrl: teamCustom[slotId]?.imgUrl || null,
+    abbr:   teamCustom[slotId]?.abbr   || slotId,
+  });
 
   return (
     <div className="panel">
@@ -123,11 +134,28 @@ export function StandingsPage({ leagueCode }) {
                           {r.rank}
                         </div>
                       </td>
-                      <td style={{ fontWeight: 700 }}>
-                        {r.team}
-                        {inPlayoffs && (
-                          <span className="pill green" style={{ marginLeft: 6, fontSize: 8 }}>PO</span>
-                        )}
+                      <td>
+                        {(() => {
+                          const d = getTeamDisplay(r.team);
+                          return (
+                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                              {d.imgUrl ? (
+                                <img src={d.imgUrl} alt={d.name} style={{ width: 26, height: 26, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }} />
+                              ) : (
+                                <div style={{ width: 26, height: 26, borderRadius: "50%", background: `${d.color}22`, border: `1.5px solid ${d.color}44`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, flexShrink: 0 }}>
+                                  {d.emoji}
+                                </div>
+                              )}
+                              <div>
+                                <div style={{ fontWeight: 700, color: d.color, fontSize: 13 }}>
+                                  {d.name}
+                                  {inPlayoffs && <span className="pill green" style={{ marginLeft: 6, fontSize: 8 }}>PO</span>}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </td>
                       </td>
                       <td style={{ textAlign: "center", color: "var(--green)", fontWeight: 700 }}>{r.wins}</td>
                       <td style={{ textAlign: "center", color: "var(--red)" }}>{r.losses}</td>

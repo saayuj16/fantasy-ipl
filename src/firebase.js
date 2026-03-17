@@ -1,6 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getDatabase } from "firebase/database";
 import { getAuth } from "firebase/auth";
+import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBZBfDPRc8CwQ-82IUhQqYHbzI1Namub98",
@@ -14,6 +15,6 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 
-// 🔥 This is what we need for multiplayer
-export const db = getDatabase(app);
-export const auth = getAuth(app);
+export const db      = getDatabase(app);
+export const auth    = getAuth(app);
+export const storage = getStorage(app);
