@@ -354,7 +354,7 @@ export default function App() {
   const [authLoading,       setAuthLoading]       = useState(true);
   const [user,              setUser]              = useState(null);
   const [activeLeagueCode,  setActiveLeagueCode]  = useState("");
-  const [tab,               setTab]               = useState("draft");
+  const [tab,               setTab]               = useState("matchup");
   const [leagueData,        setLeagueData]        = useState(null);
   const [roomData,          setRoomData]          = useState(null);
   const [copied,            setCopied]            = useState(false);
@@ -381,11 +381,16 @@ export default function App() {
     return () => { u1(); u2(); };
   }, [activeLeagueCode]);
 
-  const openLeague = (code) => {
+  const openLeague = async (code) => {
     const c = code.trim().toUpperCase();
     setActiveLeagueCode(c);
-    setTab("draft");
-    // Update URL without reload
+    // Default to matchup if season started, draft if still drafting
+    try {
+      const snap = await get(ref(db, `leagues/${c}/phase`));
+      setTab(snap.val() === "season" ? "matchup" : "draft");
+    } catch {
+      setTab("matchup");
+    }
     const url = new URL(window.location.href);
     url.searchParams.set("code", c);
     window.history.replaceState({}, "", url.toString());

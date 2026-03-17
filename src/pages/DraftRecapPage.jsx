@@ -1,13 +1,113 @@
 // src/pages/DraftRecapPage.jsx
 // Shows full draft recap once the season has started.
 import React, { useMemo, useState } from "react";
+import { auth, db } from "../firebase";
+import { ref, get, update } from "firebase/database";
 import { IPL_TEAMS } from "../players";
 
 const ROLE_ORDER = ["WK", "BAT", "ALR", "BOWL"];
 
+function generateRegularSeasonSchedule(teamNames, weeksRegular) {
+  let list = teamNames.length % 2 !== 0 ? [...teamNames, "BYE"] : [...teamNames];
+  const n = list.length;
+  const rounds = n - 1;
+  const fixed = list[0];
+  let rotating = list.slice(1);
+  const baseRounds = [];
+  for (let r = 0; r < rounds; r++) {
+    const left = [fixed, ...rotating.slice(0, n / 2 - 1)];
+    const right = rotating.slice(n / 2 - 1).slice().reverse();
+    const matchups = [];
+    for (let i = 0; i < n / 2; i++) {
+      const a = left[i], b = right[i];
+      if (a === "BYE" || b === "BYE") continue;
+      matchups.push({ home: r % 2 === 0 ? a : b, away: r % 2 === 0 ? b : a });
+    }
+    baseRounds.push(matchups);
+    rotating = [rotating[rotating.length - 1], ...rotating.slice(0, rotating.length - 1)];
+  }
+  if (baseRounds.length >= weeksRegular) return baseRounds.slice(0, weeksRegular).map((m, i) => ({ week: i + 1, matchups: m }));
+  const out = [];
+  for (let w = 0; w < weeksRegular; w++) {
+    const src = baseRounds[w % baseRounds.length];
+    const repeatIndex = Math.floor(w / baseRounds.length);
+    const matchups = repeatIndex % 2 === 0 ? src : src.map(({ home, away }) => ({ home: away, away: home }));
+    out.push({ week: w + 1, matchups });
+  }
+  return out;
+}
+
 export function DraftRecapPage({ leagueCode, room, league }) {
-  const [viewMode, setViewMode] = useState("board"); // "board" | "team"
+  const uid = auth.currentUser?.uid;
+  const [viewMode, setViewMode] = useState("board");
   const [selectedTeam, setSelectedTeam] = useState(null);
+  const [starting, setStarting] = useState(false);
+  const [startStatus, setStartStatus] = useState("");
+
+  const isHost = league?.ownerUid === uid || room?.hostId === uid;
+  const seasonStarted = !!league?.season?.schedule;
+
+  const startSeason = async () => {
+    if (!leagueCode || !isHost) return;
+    setStarting(true);
+    setStartStatus("Generating schedule…");
+    const code = leagueCode.toUpperCase();
+    try {
+      const [lgSnap, roomSnap] = await Promise.all([
+        get(ref(db, `leagues/${code}`)),
+        get(ref(db, `rooms/${code}`)),
+      ]);
+      if (!lgSnap.exists() || !roomSnap.exists()) { setStartStatus("League or room not found."); return; }
+      const lg = lgSnap.val();
+      const rm = roomSnap.val();
+      const tc = rm?.settings?.teamCount ?? lg?.settings?.teamCount ?? 6;
+      const teamList = (rm?.teams || []).slice(0, tc);
+      const players = rm?.players || {};
+      const slots = rm?.slots || {};
+
+      const rostersByTeam = {};
+      for (const t of teamList) {
+        rostersByTeam[t.name] = (t.squadIds || []).map(id => {
+          const p = players[String(id)];
+          return p ? { id: p.id, name: p.name, role: p.role } : { id, name: `#${id}`, role: "UNK" };
+        });
+      }
+      const ownersByTeam = {};
+      Object.keys(slots).forEach(slotId => { ownersByTeam[slotId] = slots[slotId]?.claimedBy || ""; });
+
+      const lineupsWeek1 = {};
+      teamList.forEach(t => {
+        lineupsWeek1[t.name] = { starters: [], bench: (t.squadIds || []).slice(0), startersBySlot: {}, locked: false, lockedAt: 0, lastSavedAt: 0 };
+      });
+
+      const regular = generateRegularSeasonSchedule(teamList.map(t => t.name), 12);
+      const playoffs = tc >= 4
+        ? { 13: { type: "semifinals", matchups: [{ id: "SF1", homeSeed: 1, awaySeed: 4 }, { id: "SF2", homeSeed: 2, awaySeed: 3 }] }, 14: { type: "final", matchups: [{ id: "F1", homeFrom: "SF1", awayFrom: "SF2" }] } }
+        : { 14: { type: "final", matchups: [{ id: "F1", homeSeed: 1, awaySeed: 2 }] } };
+
+      const updatesObj = {
+        [`leagues/${code}/phase`]: "season",
+        [`leagues/${code}/season/week`]: 1,
+        [`leagues/${code}/season/teamCount`]: tc,
+        [`leagues/${code}/season/ownersByTeam`]: ownersByTeam,
+        [`leagues/${code}/season/rostersByTeam`]: rostersByTeam,
+        [`leagues/${code}/season/lineups/1`]: lineupsWeek1,
+        [`leagues/${code}/season/finalizedAt`]: Date.now(),
+        [`leagues/${code}/season/config/weeksRegular`]: 12,
+        [`leagues/${code}/season/config/weekSemis`]: 13,
+        [`leagues/${code}/season/config/weekFinal`]: 14,
+        [`leagues/${code}/season/config/playoffTeams`]: tc >= 4 ? 4 : 2,
+      };
+      regular.forEach(w => { updatesObj[`leagues/${code}/season/schedule/${w.week}`] = { type: "regular", matchups: w.matchups }; });
+      Object.keys(playoffs).forEach(wk => { updatesObj[`leagues/${code}/season/schedule/${wk}`] = playoffs[wk]; });
+      await update(ref(db), updatesObj);
+      setStartStatus("✓ Season started! Head to Matchup.");
+    } catch (e) {
+      setStartStatus("Failed: " + e.message);
+    } finally {
+      setStarting(false);
+    }
+  };
 
   const picks = useMemo(() => {
     const arr = [...(room?.picks || [])];
@@ -49,6 +149,44 @@ export function DraftRecapPage({ leagueCode, room, league }) {
 
   return (
     <div>
+      {/* Season start banner — only shown if draft done but season not yet started */}
+      {!seasonStarted && isHost && (
+        <div style={{
+          padding: "16px 20px", marginBottom: 12,
+          background: "rgba(245,166,35,0.08)", border: "1px solid rgba(245,166,35,0.3)",
+          borderRadius: "var(--radius)", display: "flex", alignItems: "center",
+          justifyContent: "space-between", gap: 12, flexWrap: "wrap",
+        }}>
+          <div>
+            <div style={{ fontWeight: 700, color: "var(--gold)", marginBottom: 3 }}>
+              🏆 Draft complete — start the season!
+            </div>
+            <div style={{ fontSize: 13, color: "var(--text-dim)" }}>
+              Generates matchup schedule for all {room?.teams?.length || "—"} teams.
+            </div>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            {startStatus && (
+              <span style={{ fontSize: 13, color: startStatus.startsWith("✓") ? "var(--green)" : "var(--red)" }}>
+                {startStatus}
+              </span>
+            )}
+            <button className="primary" onClick={startSeason} disabled={starting}>
+              {starting ? "Starting…" : "Start Season →"}
+            </button>
+          </div>
+        </div>
+      )}
+      {!seasonStarted && !isHost && (
+        <div style={{
+          padding: "14px 16px", marginBottom: 12,
+          background: "rgba(245,166,35,0.06)", border: "1px solid rgba(245,166,35,0.2)",
+          borderRadius: "var(--radius)", fontSize: 13, color: "var(--text-dim)",
+        }}>
+          ⏳ Waiting for the host to start the season…
+        </div>
+      )}
+
       {/* Header */}
       <div className="panel" style={{ marginBottom: 12, padding: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
