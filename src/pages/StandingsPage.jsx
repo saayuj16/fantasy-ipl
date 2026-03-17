@@ -156,7 +156,6 @@ export function StandingsPage({ leagueCode }) {
                           );
                         })()}
                       </td>
-                      </td>
                       <td style={{ textAlign: "center", color: "var(--green)", fontWeight: 700 }}>{r.wins}</td>
                       <td style={{ textAlign: "center", color: "var(--red)" }}>{r.losses}</td>
                       <td style={{ textAlign: "center", color: "var(--text-dim)" }}>{r.ties}</td>
