@@ -918,3 +918,307 @@ tbody tr:last-child td { border-bottom: none; }
   .tab   { min-height: 40px; padding: 8px 14px; }
   .lineup-slot button { min-height: 28px; }
 }
+
+/* ============================================================
+   ESPN-STYLE LAYOUT OVERRIDES
+   ============================================================ */
+
+/* ── Site header (ESPN-style top bar) ───────────────────────── */
+.site-header {
+  background: #0a0c10;
+  border-bottom: 2px solid var(--gold);
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  margin: 0 -16px;
+}
+
+.site-header-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--gold);
+  letter-spacing: 0.02em;
+  text-decoration: none;
+}
+.site-header-logo span {
+  font-size: 22px;
+}
+
+.site-header-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* ── League nav (ESPN secondary nav bar) ────────────────────── */
+.league-nav {
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 0 4px;
+  margin: 0 -16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  position: sticky;
+  top: 52px;
+  z-index: 190;
+}
+.league-nav::-webkit-scrollbar { display: none; }
+
+.league-nav-tab {
+  padding: 0 16px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  transition: color 0.15s, border-color 0.15s;
+  position: relative;
+}
+.league-nav-tab:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+.league-nav-tab.active {
+  color: var(--gold);
+  border-bottom-color: var(--gold);
+  background: transparent;
+  font-weight: 700;
+}
+.league-nav-tab:disabled { opacity: 0.3; cursor: not-allowed; }
+
+/* More dropdown inside league nav */
+.league-nav-more {
+  margin-left: auto;
+  padding-right: 8px;
+}
+
+/* ── Team header card (ESPN-style) ──────────────────────────── */
+.team-header-card {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 20px;
+  margin: 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.team-header-logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  flex-shrink: 0;
+  border: 2px solid var(--border2);
+}
+
+.team-header-info { flex: 1; min-width: 0; }
+
+.team-header-name {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.team-header-meta {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-top: 3px;
+}
+
+.team-header-record {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 18px;
+  font-weight: 700;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.team-header-matchup {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 14px;
+  font-size: 12px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.team-header-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ── ESPN-style lineup table ────────────────────────────────── */
+.lineup-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.lineup-table th {
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: var(--bg2);
+  border-bottom: 2px solid var(--border2);
+  white-space: nowrap;
+}
+
+.lineup-table th.right { text-align: right; }
+.lineup-table th.center { text-align: center; }
+
+.lineup-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.lineup-table tr:last-child td { border-bottom: none; }
+
+.lineup-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+.lineup-table tr.starter-row td { }
+.lineup-table tr.bench-row td { opacity: 0.6; }
+.lineup-table tr.captain-row td { background: rgba(245,166,35,0.05); }
+.lineup-table tr.section-header td {
+  background: var(--bg2);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--border2);
+}
+.lineup-table tr.totals-row td {
+  background: var(--bg2);
+  font-weight: 700;
+  border-top: 2px solid var(--border2);
+}
+
+.slot-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: var(--bg2);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  min-width: 36px;
+  text-align: center;
+}
+
+.player-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.player-avatar-sm {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+  color: var(--text-dim);
+}
+
+.player-name-cell { min-width: 0; }
+.player-name-cell .name {
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.player-name-cell .meta {
+  display: flex;
+  gap: 5px;
+  margin-top: 2px;
+  align-items: center;
+}
+
+.stat-cell {
+  text-align: right;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.stat-cell.gold { color: var(--gold); }
+.stat-cell.dim  { color: var(--text-dim); font-weight: 400; }
+
+/* ── League action bar (below team header) ──────────────────── */
+.action-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.action-bar .week-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+}
+
+/* ── Page content area ──────────────────────────────────────── */
+.page-content {
+  padding-top: 0;
+}
+
+@media (max-width: 768px) {
+  .team-header-record { display: none; }
+  .team-header-matchup { display: none; }
+  .site-header { padding: 0 12px; }
+  .lineup-table th.hide-mobile,
+  .lineup-table td.hide-mobile { display: none; }
+}

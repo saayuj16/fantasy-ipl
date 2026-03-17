@@ -179,6 +179,47 @@ function SlotRow({ slotDef, assignedPlayer, onAssign, onClear, isCaptain, isVC, 
   );
 }
 
+// Compact inline dropdown for ESPN-style table
+function SlotDropdown({ slotDef, current, eligibleBench, onAssign }) {
+  const [open, setOpen] = useState(false);
+  const ref_ = React.useRef(null);
+  useEffect(() => {
+    const h = (e) => { if (ref_.current && !ref_.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, []);
+  return (
+    <div ref={ref_} style={{ position: "relative" }}>
+      <button className="mini" onClick={() => setOpen(v => !v)} type="button"
+        style={{ fontSize: 10, padding: "3px 8px", color: "var(--gold)", borderColor: "rgba(245,166,35,0.3)" }}>
+        {current ? "Swap" : "+ Pick"}
+      </button>
+      {open && (
+        <div style={{
+          position: "absolute", right: 0, top: "100%", zIndex: 100,
+          background: "var(--bg3)", border: "1px solid var(--border2)",
+          borderRadius: "var(--radius)", minWidth: 200, maxHeight: 220,
+          overflowY: "auto", boxShadow: "var(--shadow-lg)",
+        }}>
+          {eligibleBench.length === 0 ? (
+            <div style={{ padding: "10px 14px", fontSize: 12, color: "var(--text-muted)" }}>No eligible players</div>
+          ) : eligibleBench.map(p => (
+            <div key={p.id} onClick={() => { onAssign(slotDef.id, p.id); setOpen(false); }}
+              style={{ padding: "8px 12px", cursor: "pointer", display: "flex", alignItems: "center", gap: 8,
+                borderBottom: "1px solid var(--border)", fontSize: 12 }}
+              onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,0.04)"}
+              onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
+              <span className={`role-chip role-${p.role}`} style={{ fontSize: 8 }}>{p.role}</span>
+              <span style={{ flex: 1, fontWeight: 600 }}>{p.name}</span>
+              <span style={{ fontSize: 10, color: IPL_TEAMS[p.team]?.color }}>{p.team}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function LineupPage({ leagueCode }) {
   const user = auth.currentUser;
   const uid  = user?.uid;
@@ -232,6 +273,12 @@ export function LineupPage({ leagueCode }) {
     myRoster.forEach(p => { m[String(p.id)] = p; });
     return m;
   }, [myRoster]);
+
+  // Live points for this week (for showing in lineup table)
+  const playerPointsThisWeek = useMemo(() =>
+    league?.season?.playerPoints?.[String(week)] || {},
+    [league, week]
+  );
 
   // Load saved lineup
   useEffect(() => {
@@ -350,157 +397,220 @@ export function LineupPage({ leagueCode }) {
 
   return (
     <div>
-      {/* Lock banner */}
+      {/* Lock / warning banners */}
       {isLocked && (
-        <div style={{
-          background: "rgba(248,113,113,0.1)", border: "1px solid rgba(248,113,113,0.3)",
-          borderRadius: "var(--radius)", padding: "10px 16px", marginBottom: 12,
-          display: "flex", alignItems: "center", gap: 10, fontSize: 13,
-        }}>
-          <span style={{ fontSize: 18 }}>🔒</span>
-          <div>
-            <strong style={{ color: "var(--red)" }}>Lineup Locked</strong>
-            <span style={{ color: "var(--text-dim)", marginLeft: 8 }}>
-              The week has started — no more changes allowed.
-            </span>
-          </div>
+        <div style={{ background: "rgba(248,113,113,0.1)", border: "1px solid rgba(248,113,113,0.3)", borderRadius: "var(--radius)", padding: "10px 16px", marginBottom: 12, display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
+          <span>🔒</span>
+          <strong style={{ color: "var(--red)" }}>Lineup Locked</strong>
+          <span style={{ color: "var(--text-dim)" }}>The week has started — no more changes.</span>
         </div>
       )}
       {!isLocked && lockMinsLeft !== null && lockMinsLeft <= 60 && (
-        <div style={{
-          background: "rgba(245,166,35,0.08)", border: "1px solid rgba(245,166,35,0.25)",
-          borderRadius: "var(--radius)", padding: "10px 16px", marginBottom: 12,
-          fontSize: 13, color: "var(--gold)",
-        }}>
-          ⏱ Lineup locks in {lockMinsLeft < 60 ? `${lockMinsLeft}m` : `${Math.ceil(lockMinsLeft/60)}h`} — save before the week starts!
+        <div style={{ background: "rgba(245,166,35,0.08)", border: "1px solid rgba(245,166,35,0.25)", borderRadius: "var(--radius)", padding: "10px 16px", marginBottom: 12, fontSize: 13, color: "var(--gold)" }}>
+          ⏱ Locks in {lockMinsLeft < 60 ? `${lockMinsLeft}m` : `${Math.ceil(lockMinsLeft/60)}h`} — save before it's too late!
         </div>
       )}
 
-      {/* Header */}
-      <div className="panel" style={{ marginBottom: 12 }}>
-        <div className="panel-head">
-          <div>
-            <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'Playfair Display', Georgia, serif" }}>
-              My Lineup
-              {isLocked && <span style={{ marginLeft: 10, fontSize: 12, color: "var(--red)", fontFamily: "sans-serif" }}>🔒 Locked</span>}
-            </div>
-            <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 2 }}>{mySlot} · Week {week}</div>
-          </div>
-          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <span className="label">Week</span>
-              <select value={week} onChange={e => setWeek(Number(e.target.value))}>
-                {Array.from({ length: 12 }, (_, i) => i + 1).map(w => (
-                  <option key={w} value={w}>Week {w}</option>
-                ))}
-              </select>
-            </div>
-            <button className="primary" onClick={saveLineup} disabled={saving || isLocked}>
-              {saving ? "Saving…" : isLocked ? "🔒 Locked" : "Save Lineup"}
+      {/* ESPN-style action bar */}
+      <div className="action-bar">
+        <div className="week-nav">
+          <span className="label" style={{ marginRight: 4 }}>Set Lineup:</span>
+          {Array.from({ length: 12 }, (_, i) => i + 1).map(w => (
+            <button key={w} className="mini" onClick={() => setWeek(w)}
+              style={{ fontWeight: w === week ? 700 : 400, color: w === week ? "var(--gold)" : "var(--text-dim)", borderColor: w === week ? "var(--gold)" : "var(--border)", fontSize: 11, padding: "3px 8px" }}>
+              Wk {w}
             </button>
-          </div>
+          ))}
         </div>
-
-        {/* Slot fill progress */}
-        <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, fontSize: 12 }}>
-            <span style={{ color: "var(--text-dim)" }}>
-              Slots filled: <strong style={{ color: filledCount === 11 ? "var(--green)" : "var(--gold)" }}>{filledCount}</strong> / 11
-              {slotErrors.length > 0 && <span style={{ color: "var(--red)", marginLeft: 8 }}>{slotErrors.length} invalid</span>}
-            </span>
-            <span>
-              {captainId ? <span style={{ color: "var(--gold)" }}>✓ C</span> : <span style={{ color: "var(--red)" }}>No C</span>}
-              {" · "}
-              {vcId ? <span style={{ color: "var(--blue)" }}>✓ VC</span> : <span style={{ color: "var(--red)" }}>No VC</span>}
-            </span>
-          </div>
-          <div style={{ background: "var(--bg2)", borderRadius: 4, height: 5, overflow: "hidden" }}>
-            <div style={{
-              height: "100%", borderRadius: 4,
-              width: `${(filledCount / 11) * 100}%`,
-              background: isLocked ? "var(--red)" : filledCount === 11 && isValid ? "var(--green)" : "var(--gold)",
-              transition: "width 0.2s, background 0.2s",
-            }} />
-          </div>
-        </div>
-        {saveStatus && (
-          <div style={{ padding: "8px 16px", fontSize: 13, color: saveStatus.startsWith("✓") ? "var(--green)" : "var(--gold)" }}>
-            {saveStatus}
-          </div>
-        )}
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        {/* Starting XI slots */}
-        <div className="panel">
-          <div className="panel-head">
-            <div style={{ fontWeight: 700, fontSize: 14 }}>Starting XI</div>
-            <div style={{ fontSize: 11, color: isLocked ? "var(--red)" : "var(--text-dim)" }}>
-              {isLocked ? "🔒 Locked" : "Tap Swap / Pick to change"}
-            </div>
-          </div>
-          {SLOT_DEFINITIONS.map(slotDef => {
-            const pid = slotAssignments[slotDef.id];
-            const player = pid ? playerMap[String(pid)] : null;
-            const eligibleBench = bench.filter(p => canFillSlot(p, slotDef));
-            return (
-              <SlotRow
-                key={slotDef.id}
-                slotDef={slotDef}
-                assignedPlayer={player}
-                onAssign={assignPlayer}
-                onClear={clearSlot}
-                isCaptain={captainId === pid}
-                isVC={vcId === pid}
-                onCaptain={handleCaptain}
-                onVC={handleVC}
-                eligibleBench={eligibleBench}
-                locked={isLocked}
-              />
-            );
-          })}
-        </div>
-
-        {/* Bench */}
-        <div className="panel">
-          <div className="panel-head">
-            <div style={{ fontWeight: 700, fontSize: 14 }}>
-              Bench
-              <span className="pill muted" style={{ marginLeft: 8 }}>{bench.length}</span>
-            </div>
-            <div style={{ fontSize: 11, color: "var(--text-dim)" }}>Scores 0 pts</div>
-          </div>
-          {bench.length === 0 ? (
-            <div style={{ padding: 20, textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>
-              All players in Starting XI
-            </div>
-          ) : (
-            bench.map(p => (
-              <div key={p.id} style={{
-                padding: "9px 14px", borderBottom: "1px solid var(--border)",
-                display: "flex", alignItems: "center", gap: 10, opacity: 0.6,
-              }}>
-                <span className={`role-chip role-${p.role}`}>{p.role}</span>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>{p.name}</div>
-                  <span className="team-chip" style={{ color: IPL_TEAMS[p.team]?.color }}>{p.team}</span>
-                </div>
-              </div>
-            ))
-          )}
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          {saveStatus && <span style={{ fontSize: 12, color: saveStatus.startsWith("✓") ? "var(--green)" : "var(--red)" }}>{saveStatus}</span>}
+          <span style={{ fontSize: 12, color: "var(--text-dim)" }}>
+            {filledCount}/11 filled
+            {" · "}
+            {captainId ? <span style={{ color: "var(--gold)" }}>C ✓</span> : <span style={{ color: "var(--red)" }}>No C</span>}
+            {" · "}
+            {vcId ? <span style={{ color: "var(--blue)" }}>VC ✓</span> : <span style={{ color: "var(--red)" }}>No VC</span>}
+          </span>
+          <button className="primary" onClick={saveLineup} disabled={saving || isLocked} style={{ padding: "6px 16px" }}>
+            {saving ? "Saving…" : isLocked ? "🔒 Locked" : "Save Lineup"}
+          </button>
         </div>
       </div>
 
-      {/* Rules reference */}
-      <div className="panel" style={{ marginTop: 12, padding: 14 }}>
-        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 11, color: "var(--text-dim)" }}>
-          <span style={{ color: "var(--purple)", fontWeight: 700 }}>WK</span> — WK slot only
-          <span style={{ color: "var(--blue)", fontWeight: 700 }}>BAT</span> — BAT or WK
-          <span style={{ color: "var(--green)", fontWeight: 700 }}>BOWL</span> — BOWL only
-          <span style={{ color: "var(--gold)", fontWeight: 700 }}>AR</span> — ALR only
-          <span style={{ fontWeight: 700 }}>FLEX</span> — Any role
-          <span style={{ marginLeft: "auto" }}>C = 2× pts · VC = 1.5× pts</span>
-        </div>
+      {/* ESPN-style lineup table */}
+      <div className="panel">
+        <table className="lineup-table">
+          <thead>
+            <tr>
+              <th style={{ width: 52 }}>SLOT</th>
+              <th>PLAYER</th>
+              <th className="center" style={{ width: 44 }}>C/VC</th>
+              <th className="right hide-mobile" style={{ width: 60 }}>TEAM</th>
+              <th className="right" style={{ width: 60 }}>PTS</th>
+              <th className="right" style={{ width: 80 }}>ACTION</th>
+            </tr>
+          </thead>
+          <tbody>
+            {/* Starters section header */}
+            <tr className="section-header">
+              <td colSpan={6}>STARTERS — {filledCount} / 11 slots filled</td>
+            </tr>
+
+            {SLOT_DEFINITIONS.map(slotDef => {
+              const pid = slotAssignments[slotDef.id];
+              const player = pid ? playerMap[String(pid)] : null;
+              const slotMeta = SLOT_LABELS[slotDef.id];
+              const isCapt = captainId === pid;
+              const isVc   = vcId === pid;
+              const hasError = slotErrors.includes(slotDef.id);
+              const eligibleBench = bench.filter(p => canFillSlot(p, slotDef));
+              const pts = playerPointsThisWeek?.[String(pid)] ?? null;
+
+              return (
+                <tr key={slotDef.id} className={`starter-row${isCapt ? " captain-row" : ""}`}
+                  style={{ background: hasError && !player ? "rgba(248,113,113,0.04)" : undefined }}>
+                  {/* Slot badge */}
+                  <td>
+                    <span className="slot-badge" style={{ color: slotMeta.color, borderColor: slotMeta.color + "44" }}>
+                      {slotMeta.short}
+                    </span>
+                  </td>
+
+                  {/* Player cell */}
+                  <td>
+                    {player ? (
+                      <div className="player-cell">
+                        <div className="player-avatar-sm" style={{ background: `${IPL_TEAMS[player.team]?.color}18`, color: IPL_TEAMS[player.team]?.color, fontSize: 9, fontWeight: 900 }}>
+                          {player.name.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="player-name-cell">
+                          <div className="name">{player.name}</div>
+                          <div className="meta">
+                            <span className={`role-chip role-${player.role}`} style={{ fontSize: 8 }}>{player.role}</span>
+                            <span style={{ fontSize: 10, color: IPL_TEAMS[player.team]?.color }}>{player.team}</span>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ color: hasError ? "var(--red)" : "var(--text-muted)", fontSize: 12, fontStyle: "italic" }}>
+                        {eligibleBench.length > 0 ? "— pick a player —" : "Empty (no eligible players)"}
+                      </div>
+                    )}
+                  </td>
+
+                  {/* C / VC buttons */}
+                  <td style={{ textAlign: "center" }}>
+                    {player && !isLocked && (
+                      <div style={{ display: "flex", gap: 3, justifyContent: "center" }}>
+                        <button onClick={() => handleCaptain(pid)} type="button"
+                          style={{ width: 22, height: 22, padding: 0, fontSize: 9, fontWeight: 900, borderRadius: 11,
+                            background: isCapt ? "var(--gold)" : "var(--bg2)", color: isCapt ? "#000" : "var(--text-dim)",
+                            border: `1px solid ${isCapt ? "var(--gold)" : "var(--border)"}` }}>C</button>
+                        <button onClick={() => handleVC(pid)} type="button"
+                          style={{ width: 22, height: 22, padding: 0, fontSize: 9, fontWeight: 900, borderRadius: 11,
+                            background: isVc ? "var(--blue)" : "var(--bg2)", color: isVc ? "#000" : "var(--text-dim)",
+                            border: `1px solid ${isVc ? "var(--blue)" : "var(--border)"}` }}>V</button>
+                      </div>
+                    )}
+                    {(isCapt || isVc) && isLocked && (
+                      <span style={{ fontSize: 11, fontWeight: 800, color: isCapt ? "var(--gold)" : "var(--blue)" }}>
+                        {isCapt ? "C" : "VC"}
+                      </span>
+                    )}
+                  </td>
+
+                  {/* Team */}
+                  <td className="stat-cell dim hide-mobile" style={{ fontSize: 11 }}>
+                    {player ? player.team : "—"}
+                  </td>
+
+                  {/* Points */}
+                  <td className="stat-cell">
+                    {pts !== null ? (
+                      <span style={{ color: pts >= 60 ? "var(--gold)" : pts >= 30 ? "var(--green)" : pts < 0 ? "var(--red)" : "var(--text)" }}>
+                        {isCapt ? Math.round(pts * 2) : isVc ? Math.round(pts * 1.5) : pts}
+                        {(isCapt || isVc) && <span style={{ fontSize: 8, marginLeft: 2, color: isCapt ? "var(--gold)" : "var(--blue)" }}>{isCapt ? "×2" : "×1.5"}</span>}
+                      </span>
+                    ) : <span style={{ color: "var(--text-muted)" }}>—</span>}
+                  </td>
+
+                  {/* Action */}
+                  <td style={{ textAlign: "right" }}>
+                    {!isLocked && (
+                      player ? (
+                        <div style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
+                          <SlotDropdown slotDef={slotDef} current={player} eligibleBench={eligibleBench} onAssign={assignPlayer} />
+                          <button className="mini" onClick={() => clearSlot(slotDef.id)} type="button"
+                            style={{ fontSize: 10, padding: "3px 7px", color: "var(--red)", borderColor: "rgba(248,113,113,0.3)" }}>✕</button>
+                        </div>
+                      ) : eligibleBench.length > 0 ? (
+                        <SlotDropdown slotDef={slotDef} current={null} eligibleBench={eligibleBench} onAssign={assignPlayer} />
+                      ) : (
+                        <span style={{ fontSize: 10, color: "var(--text-muted)" }}>—</span>
+                      )
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+
+            {/* Starters totals */}
+            <tr className="totals-row">
+              <td colSpan={4} style={{ fontSize: 12, color: "var(--text-dim)" }}>TOTALS</td>
+              <td className="stat-cell gold">
+                {Object.entries(slotAssignments).reduce((sum, [slotId, pid]) => {
+                  const pts = playerPointsThisWeek?.[String(pid)] ?? 0;
+                  const mult = pid === captainId ? 2 : pid === vcId ? 1.5 : 1;
+                  return sum + pts * mult;
+                }, 0).toFixed(0)}
+              </td>
+              <td />
+            </tr>
+
+            {/* Bench section */}
+            <tr className="section-header">
+              <td colSpan={6}>BENCH — {bench.length} players</td>
+            </tr>
+            {bench.length === 0 ? (
+              <tr className="bench-row"><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", fontSize: 12, padding: 14 }}>All players assigned to Starting XI</td></tr>
+            ) : bench.map(p => {
+              const pts = playerPointsThisWeek?.[String(p.id)] ?? null;
+              return (
+                <tr key={p.id} className="bench-row">
+                  <td><span className="slot-badge">BENCH</span></td>
+                  <td>
+                    <div className="player-cell">
+                      <div className="player-avatar-sm" style={{ background: `${IPL_TEAMS[p.team]?.color}18`, color: IPL_TEAMS[p.team]?.color, fontSize: 9, fontWeight: 900 }}>
+                        {p.name.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase()}
+                      </div>
+                      <div className="player-name-cell">
+                        <div className="name">{p.name}</div>
+                        <div className="meta">
+                          <span className={`role-chip role-${p.role}`} style={{ fontSize: 8 }}>{p.role}</span>
+                          <span style={{ fontSize: 10, color: IPL_TEAMS[p.team]?.color }}>{p.team}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td />
+                  <td className="stat-cell dim hide-mobile" style={{ fontSize: 11 }}>{p.team}</td>
+                  <td className="stat-cell dim">{pts !== null ? pts : "—"}</td>
+                  <td />
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Rules */}
+      <div style={{ marginTop: 10, padding: "10px 14px", fontSize: 11, color: "var(--text-dim)", display: "flex", gap: 16, flexWrap: "wrap" }}>
+        <span><span style={{ color: "var(--purple)", fontWeight: 700 }}>WK</span> — WK slot</span>
+        <span><span style={{ color: "var(--blue)", fontWeight: 700 }}>BAT</span> — BAT or WK</span>
+        <span><span style={{ color: "var(--green)", fontWeight: 700 }}>BOWL</span> — BOWL only</span>
+        <span><span style={{ color: "var(--gold)", fontWeight: 700 }}>AR</span> — ALR only</span>
+        <span><strong>FLEX</strong> — Any role</span>
+        <span style={{ marginLeft: "auto" }}>C = 2× · VC = 1.5×</span>
       </div>
     </div>
   );

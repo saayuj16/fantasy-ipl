@@ -28,6 +28,7 @@ import { TradePage }        from "./pages/TradePage";
 import { ActivityFeed }     from "./components/ActivityFeed";
 import { TeamSettingsPage } from "./pages/TeamSettingsPage";
 import { TopNav }           from "./components/TopNav";
+import { TeamHeaderCard }   from "./components/TeamHeaderCard";
 
 function randomLeagueCode() {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -444,37 +445,32 @@ export default function App() {
 
   return (
     <div className="app">
-      {/* Top bar */}
-      <div className="top">
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <button className="mini" onClick={closeLeague} type="button" style={{ padding: "5px 10px" }}>
-            ← Back
-          </button>
-          <div className="title" style={{ fontSize: 16 }}>
-            {leagueData?.name || activeLeagueCode}
-          </div>
+      {/* ESPN-style site header */}
+      <div className="site-header">
+        <div className="site-header-logo">
+          <span>🏏</span> Fantasy IPL
+        </div>
+        <div className="site-header-right">
           <span style={{
             fontSize: 10, fontFamily: "monospace", letterSpacing: "0.08em",
             color: "var(--gold)", background: "rgba(245,166,35,0.1)",
             padding: "2px 7px", borderRadius: 4,
           }}>{normalizedCode}</span>
-          {isDraftOver && (
-            <span className="pill green" style={{ fontSize: 9 }}>Season</span>
-          )}
-        </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          {isDraftOver && <span className="pill green" style={{ fontSize: 9 }}>Season Live</span>}
           <button
             className="mini"
             onClick={copyInviteLink}
             type="button"
             style={{ color: copied ? "var(--green)" : "var(--text-dim)" }}
           >
-            {copied ? "✓ Copied!" : "📋 Invite Link"}
+            {copied ? "✓ Copied!" : "📋 Invite"}
           </button>
           <span style={{ fontSize: 12, color: "var(--text-dim)" }}>{effectiveDisplayName}</span>
+          <button className="mini" onClick={closeLeague} type="button">← Leagues</button>
         </div>
       </div>
 
+      {/* ESPN-style league nav */}
       <TopNav
         tab={tab}
         setTab={setTab}
@@ -482,6 +478,11 @@ export default function App() {
         leagueCode={normalizedCode}
         isDraftOver={isDraftOver}
       />
+
+      {/* Team header card — ESPN team overview strip */}
+      {isDraftOver && (
+        <TeamHeaderCard leagueCode={normalizedCode} onTabChange={setTab} />
+      )}
 
       {tab === "draft"     && !isDraftOver && <DraftPage      leagueCode={normalizedCode} />}
       {tab === "draft"     &&  isDraftOver && <DraftRecapPage leagueCode={normalizedCode} room={roomData} league={leagueData} />}

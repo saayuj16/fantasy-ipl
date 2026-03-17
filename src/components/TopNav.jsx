@@ -2,21 +2,19 @@ import React, { useEffect, useRef, useState } from "react";
 import { auth, db } from "../firebase";
 import { ref, onValue } from "firebase/database";
 
-// Primary tabs — always visible
-const getPrimaryTabs = (isDraftOver) => [
-  { key: "draft",     label: isDraftOver ? "Recap"    : "Draft"    },
-  { key: "matchup",   label: "Matchup"   },
-  { key: "lineup",    label: "Lineup"    },
-  { key: "season",    label: "Season"    },
-  { key: "standings", label: "Standings" },
+const PRIMARY_TABS = (isDraftOver) => [
+  { key: "matchup",   label: "My Team"    },
+  { key: "draft",     label: isDraftOver ? "Draft Recap" : "Draft" },
+  { key: "lineup",    label: "Set Lineup" },
+  { key: "season",    label: "Scoreboard" },
+  { key: "standings", label: "Standings"  },
+  { key: "players",   label: "Players"    },
 ];
 
-// Secondary tabs — hidden behind "More"
-const getSecondaryTabs = () => [
-  { key: "myteam",   label: "My Team"  },
-  { key: "players",  label: "Players"  },
+const MORE_TABS = () => [
   { key: "waiver",   label: "Waivers"  },
   { key: "trades",   label: "Trades"   },
+  { key: "myteam",   label: "My Team Settings" },
   { key: "playoffs", label: "Playoffs" },
   { key: "summary",  label: "Summary"  },
 ];
@@ -40,63 +38,54 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
       if (!mySlot) return;
       onValue(ref(db, `leagues/${code}/season/trades`), tradesSnap => {
         const trades = tradesSnap.val() || {};
-        const count = Object.values(trades).filter(t => t.toTeam === mySlot && t.status === "pending").length;
-        setIncomingTrades(count);
+        setIncomingTrades(Object.values(trades).filter(t => t.toTeam === mySlot && t.status === "pending").length);
       });
     });
     return () => { u1(); u2(); u3(); };
   }, [uid, leagueCode]);
 
-  // Close dropdown when clicking outside
   useEffect(() => {
     const handler = (e) => { if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false); };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  const primaryTabs   = getPrimaryTabs(isDraftOver);
-  const secondaryTabs = [
-    ...getSecondaryTabs(),
-    ...(isHost ? [{ key: "scores", label: "⚡ Scores" }] : []),
+  const primaryTabs = PRIMARY_TABS(isDraftOver);
+  const moreTabs = [
+    ...MORE_TABS(),
+    ...(isHost ? [{ key: "scores", label: "⚡ Score Entry" }] : []),
   ];
 
-  const activeInSecondary = secondaryTabs.find(t => t.key === tab);
-
-  const handleTabClick = (key) => {
-    setTab(key);
-    setMoreOpen(false);
-  };
+  const activeInMore = moreTabs.find(t => t.key === tab);
+  const handleTab = (key) => { setTab(key); setMoreOpen(false); };
 
   return (
-    <div className="tabs" style={{ position: "relative" }}>
-      {/* Primary tabs */}
+    <div className="league-nav">
       {primaryTabs.map(({ key, label }) => (
         <button
           key={key}
-          className={`tab ${tab === key ? "active" : ""}`}
-          onClick={() => handleTabClick(key)}
+          className={`league-nav-tab ${tab === key ? "active" : ""}`}
+          onClick={() => handleTab(key)}
           disabled={disabled}
           type="button"
-          style={{ whiteSpace: "nowrap" }}
         >
           {label}
         </button>
       ))}
 
       {/* More dropdown */}
-      <div ref={moreRef} style={{ position: "relative", flexShrink: 0 }}>
+      <div ref={moreRef} style={{ position: "relative" }} className="league-nav-more">
         <button
-          className={`tab ${activeInSecondary ? "active" : ""}`}
+          className={`league-nav-tab ${activeInMore ? "active" : ""}`}
           onClick={() => setMoreOpen(v => !v)}
           disabled={disabled}
           type="button"
-          style={{ whiteSpace: "nowrap", position: "relative" }}
+          style={{ position: "relative" }}
         >
-          {activeInSecondary ? activeInSecondary.label : "More"}
-          {" "}▾
+          {activeInMore ? activeInMore.label : "More"} ▾
           {incomingTrades > 0 && (
             <span style={{
-              position: "absolute", top: 2, right: 2,
+              position: "absolute", top: 6, right: 2,
               width: 14, height: 14, borderRadius: "50%",
               background: "var(--red)", color: "#fff",
               fontSize: 8, fontWeight: 900,
@@ -107,24 +96,25 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
 
         {moreOpen && (
           <div style={{
-            position: "absolute", top: "calc(100% + 4px)", right: 0,
+            position: "absolute", top: "calc(100% + 2px)", right: 0,
             background: "var(--bg3)", border: "1px solid var(--border2)",
-            borderRadius: "var(--radius)", zIndex: 200,
-            minWidth: 160, overflow: "hidden",
+            borderRadius: "var(--radius)", zIndex: 300,
+            minWidth: 180, overflow: "hidden",
             boxShadow: "var(--shadow-lg)",
           }}>
-            {secondaryTabs.map(({ key, label }) => (
+            {moreTabs.map(({ key, label }) => (
               <button
                 key={key}
-                onClick={() => handleTabClick(key)}
+                onClick={() => handleTab(key)}
                 type="button"
                 style={{
                   display: "flex", alignItems: "center", justifyContent: "space-between",
-                  width: "100%", padding: "10px 14px",
+                  width: "100%", padding: "10px 16px",
                   background: tab === key ? "rgba(245,166,35,0.1)" : "transparent",
                   color: tab === key ? "var(--gold)" : "var(--text)",
                   border: "none", borderBottom: "1px solid var(--border)",
-                  fontFamily: "'DM Sans', sans-serif", fontSize: 13, fontWeight: tab === key ? 700 : 500,
+                  fontFamily: "'DM Sans', sans-serif", fontSize: 13,
+                  fontWeight: tab === key ? 700 : 500,
                   cursor: "pointer", textAlign: "left", borderRadius: 0,
                 }}
                 onMouseEnter={e => { if (tab !== key) e.currentTarget.style.background = "rgba(255,255,255,0.04)"; }}
@@ -132,12 +122,9 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
               >
                 {label}
                 {key === "trades" && incomingTrades > 0 && (
-                  <span style={{
-                    width: 18, height: 18, borderRadius: "50%",
-                    background: "var(--red)", color: "#fff",
-                    fontSize: 9, fontWeight: 900,
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                  }}>{incomingTrades}</span>
+                  <span style={{ width: 18, height: 18, borderRadius: "50%", background: "var(--red)", color: "#fff", fontSize: 9, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    {incomingTrades}
+                  </span>
                 )}
               </button>
             ))}
