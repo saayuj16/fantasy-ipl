@@ -6,17 +6,17 @@ const PRIMARY_TABS = (isDraftOver) => [
   { key: "matchup",   label: "Matchup"    },
   { key: "draft",     label: isDraftOver ? "Draft Recap" : "Draft" },
   { key: "lineup",    label: "Set Lineup" },
+  { key: "myteam",    label: "My Team"    },
   { key: "season",    label: "Scoreboard" },
   { key: "standings", label: "Standings"  },
-  { key: "players",   label: "Players"    },
 ];
 
 const MORE_TABS = () => [
-  { key: "myteam",   label: "My Team"   },
-  { key: "waiver",   label: "Waivers"   },
-  { key: "trades",   label: "Trades"    },
-  { key: "playoffs", label: "Playoffs"  },
-  { key: "summary",  label: "Summary"   },
+  { key: "players",  label: "Players"  },
+  { key: "waiver",   label: "Waivers"  },
+  { key: "trades",   label: "Trades"   },
+  { key: "playoffs", label: "Playoffs" },
+  { key: "summary",  label: "Summary"  },
 ];
 
 export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
@@ -29,9 +29,8 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
   useEffect(() => {
     if (!uid || !leagueCode) return;
     const code = leagueCode.toUpperCase();
-    const u1 = onValue(ref(db, `rooms/${code}/hostId`),     s => { if (s.val() === uid) setIsHost(true); });
-    const u2 = onValue(ref(db, `leagues/${code}/ownerUid`), s => { if (s.val() === uid) setIsHost(true); });
-    const u3 = onValue(ref(db, `rooms/${code}/slots`), snap => {
+    const u1 = onValue(ref(db, `leagues/${code}/ownerUid`), s => { if (s.val() === uid) setIsHost(true); });
+    const u2 = onValue(ref(db, `rooms/${code}/slots`), snap => {
       const slots = snap.val() || {};
       const myEntry = Object.entries(slots).find(([, v]) => v?.claimedBy === uid);
       const mySlot = myEntry?.[0];
@@ -41,7 +40,7 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
         setIncomingTrades(Object.values(trades).filter(t => t.toTeam === mySlot && t.status === "pending").length);
       });
     });
-    return () => { u1(); u2(); u3(); };
+    return () => { u1(); u2(); };
   }, [uid, leagueCode]);
 
   useEffect(() => {
@@ -53,7 +52,10 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
   const primaryTabs = PRIMARY_TABS(isDraftOver);
   const moreTabs = [
     ...MORE_TABS(),
-    ...(isHost ? [{ key: "scores", label: "⚡ Score Entry" }] : []),
+    ...(isHost ? [
+      { key: "commissioner", label: "⚙️ Commissioner" },
+      { key: "scores",       label: "⚡ Score Entry"  },
+    ] : []),
   ];
 
   const activeInMore = moreTabs.find(t => t.key === tab);

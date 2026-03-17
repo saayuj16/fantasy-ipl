@@ -26,8 +26,9 @@ import { PlayersPage }    from "./pages/PlayersPage";
 import { MatchupPage }    from "./pages/MatchupPage";
 import { TradePage }        from "./pages/TradePage";
 import { ActivityFeed }     from "./components/ActivityFeed";
-import { TeamSettingsPage } from "./pages/TeamSettingsPage";
-import { TopNav }           from "./components/TopNav";
+import { TeamSettingsPage }   from "./pages/TeamSettingsPage";
+import { CommissionerPage }   from "./pages/CommissionerPage";
+import { TopNav }             from "./components/TopNav";
 import { TeamHeaderCard }   from "./components/TeamHeaderCard";
 
 function randomLeagueCode() {
@@ -496,8 +497,9 @@ export default function App() {
       {tab === "players"   && <PlayersPage    league={leagueData} room={roomData} />}
       {tab === "waiver"    && <WaiverPage     leagueCode={normalizedCode} />}
       {tab === "trades"    && <TradePage      leagueCode={normalizedCode} />}
-      {tab === "myteam"    && <TeamSettingsPage leagueCode={normalizedCode} />}
-      {tab === "season"    && <SeasonPage     leagueCode={normalizedCode} />}
+      {tab === "myteam"       && <TeamSettingsPage  leagueCode={normalizedCode} />}
+      {tab === "commissioner" && <CommissionerPage   leagueCode={normalizedCode} />}
+      {tab === "season"       && <SeasonPage         leagueCode={normalizedCode} />}
       {tab === "standings" && <StandingsPage  leagueCode={normalizedCode} />}
       {tab === "playoffs"  && <PlayoffPage    league={leagueData} />}
       {tab === "summary"   && <SummaryPage    league={leagueData} room={roomData} />}
