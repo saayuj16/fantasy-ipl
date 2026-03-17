@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { auth, db } from "../firebase";
-import { ref, onValue } from "firebase/database";
+import { ref, onValue, get } from "firebase/database";
 
 const PRIMARY_TABS = (isDraftOver) => [
   { key: "matchup",   label: "Matchup"    },
@@ -29,8 +29,11 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
   useEffect(() => {
     if (!uid || !leagueCode) return;
     const code = leagueCode.toUpperCase();
-    const u1 = onValue(ref(db, `leagues/${code}/ownerUid`), s => { if (s.val() === uid) setIsHost(true); });
-    const u2 = onValue(ref(db, `rooms/${code}/slots`), snap => {
+    // Check ownerUid once (get, not onValue) so it's fast
+    get(ref(db, `leagues/${code}/ownerUid`)).then(s => {
+      if (s.val() === uid) setIsHost(true);
+    });
+    const u1 = onValue(ref(db, `rooms/${code}/slots`), snap => {
       const slots = snap.val() || {};
       const myEntry = Object.entries(slots).find(([, v]) => v?.claimedBy === uid);
       const mySlot = myEntry?.[0];
@@ -40,7 +43,8 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
         setIncomingTrades(Object.values(trades).filter(t => t.toTeam === mySlot && t.status === "pending").length);
       });
     });
-    return () => { u1(); u2(); };
+    return () => { u1(); };
+  }, [uid, leagueCode]);
   }, [uid, leagueCode]);
 
   useEffect(() => {
