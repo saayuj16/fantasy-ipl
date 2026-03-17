@@ -18,27 +18,27 @@ export const players = [
   { id: 2,   name: "Ruturaj Gaikwad",      role: "BAT",  team: "CSK",  drafted: false },
   { id: 3,   name: "Sanju Samson",         role: "WK",   team: "CSK",  drafted: false },
   { id: 4,   name: "Ayush Mhatre",         role: "BAT",  team: "CSK",  drafted: false },
-  { id: 5,   name: "Dewald Brewis",        role: "ALR",  team: "CSK",  drafted: false },
+  { id: 5,   name: "Dewald Brewis",        role: "BAT",  team: "CSK",  drafted: false },
   { id: 6,   name: "Shivam Dube",          role: "ALR",  team: "CSK",  drafted: false },
   { id: 7,   name: "Urvil Patel",          role: "WK",   team: "CSK",  drafted: false }, // WK-bat
   { id: 8,   name: "Noor Ahmad",           role: "BOWL", team: "CSK",  drafted: false },
   { id: 9,   name: "Nathan Ellis",         role: "BOWL", team: "CSK",  drafted: false },
   { id: 10,  name: "Shreyas Gopal",        role: "BOWL", team: "CSK",  drafted: false }, // leg-spin bowler
   { id: 11,  name: "Khaleel Ahmed",        role: "BOWL", team: "CSK",  drafted: false },
-  { id: 12,  name: "Ramakrishna Ghosh",    role: "BOWL", team: "CSK",  drafted: false },
+  { id: 12,  name: "Ramakrishna Ghosh",    role: "ALR", team: "CSK",  drafted: false },
   { id: 13,  name: "Mukesh Choudhary",     role: "BOWL", team: "CSK",  drafted: false },
   { id: 14,  name: "Jamie Overton",        role: "ALR",  team: "CSK",  drafted: false }, // pace ALR
   { id: 15,  name: "Gurjapneet Singh",     role: "BOWL", team: "CSK",  drafted: false },
   { id: 16,  name: "Anshul Kamboj",        role: "BOWL", team: "CSK",  drafted: false },
-  { id: 17,  name: "Prashant Veer",        role: "BOWL", team: "CSK",  drafted: false }, // bowler
-  { id: 18,  name: "Kartik Sharma",        role: "ALR",  team: "CSK",  drafted: false },
+  { id: 17,  name: "Prashant Veer",        role: "ALR", team: "CSK",  drafted: false }, // bowler
+  { id: 18,  name: "Kartik Sharma",        role: "WK",  team: "CSK",  drafted: false },
   { id: 19,  name: "Rahul Chahar",         role: "BOWL", team: "CSK",  drafted: false },
-  { id: 20,  name: "Akeal Hosein",         role: "ALR",  team: "CSK",  drafted: false }, // spin ALR
+  { id: 20,  name: "Akeal Hosein",         role: "BOWL",  team: "CSK",  drafted: false }, // spin ALR
   { id: 21,  name: "Matt Henry",           role: "BOWL", team: "CSK",  drafted: false },
   { id: 22,  name: "Matthew Short",        role: "ALR",  team: "CSK",  drafted: false }, // hits + off-spin
   { id: 23,  name: "Sarfaraz Khan",        role: "BAT",  team: "CSK",  drafted: false },
   { id: 24,  name: "Zak Foulkes",          role: "BOWL", team: "CSK",  drafted: false },
-  { id: 25,  name: "Aman Khan",            role: "BOWL", team: "CSK",  drafted: false }, // bowler
+  { id: 25,  name: "Aman Khan",            role: "ALR", team: "CSK",  drafted: false }, // bowler
 
   // ── DC ───────────────────────────────────────────────────────
   { id: 26,  name: "Nitish Rana",          role: "BAT",  team: "DC",   drafted: false },
@@ -54,39 +54,39 @@ export const players = [
   { id: 36,  name: "Mitchell Starc",       role: "BOWL", team: "DC",   drafted: false },
   { id: 37,  name: "Sameer Rizvi",         role: "BAT",  team: "DC",   drafted: false },
   { id: 38,  name: "T Natarajan",          role: "BOWL", team: "DC",   drafted: false },
-  { id: 39,  name: "Tripurana Vijay",      role: "BAT",  team: "DC",   drafted: false },
-  { id: 40,  name: "Tristan Stubbs",       role: "BAT",  team: "DC",   drafted: false },
+  { id: 39,  name: "Tripurana Vijay",      role: "BOWL",  team: "DC",   drafted: false },
+  { id: 40,  name: "Tristan Stubbs",       role: "WK",  team: "DC",   drafted: false },
   { id: 41,  name: "Vipraj Nigam",         role: "ALR",  team: "DC",   drafted: false },
   { id: 42,  name: "Mukesh Kumar",         role: "BOWL", team: "DC",   drafted: false },
   { id: 43,  name: "Auqib Nabi Dar",       role: "BOWL", team: "DC",   drafted: false },
   { id: 44,  name: "Pathum Nissanka",      role: "BAT",  team: "DC",   drafted: false },
   { id: 45,  name: "David Miller",         role: "BAT",  team: "DC",   drafted: false },
-  { id: 46,  name: "Ben Duckett",          role: "BAT",  team: "DC",   drafted: false },
+  { id: 46,  name: "Ben Duckett",          role: "WK",  team: "DC",   drafted: false },
   { id: 47,  name: "Lungi Ngidi",          role: "BOWL", team: "DC",   drafted: false },
-  { id: 48,  name: "Kyle Jamieson",        role: "ALR",  team: "DC",   drafted: false }, // pace ALR
+  { id: 48,  name: "Kyle Jamieson",        role: "BOWL",  team: "DC",   drafted: false }, // pace ALR
   { id: 49,  name: "Prithvi Shaw",         role: "BAT",  team: "DC",   drafted: false },
-  { id: 50,  name: "Sahil Parikh",         role: "BOWL", team: "DC",   drafted: false }, // bowler
+  { id: 50,  name: "Sahil Parikh",         role: "BAT", team: "DC",   drafted: false }, // bowler
 
   // ── GT ───────────────────────────────────────────────────────
   { id: 51,  name: "Shubman Gill",         role: "BAT",  team: "GT",   drafted: false },
-  { id: 52,  name: "Rashid Khan",          role: "BOWL", team: "GT",   drafted: false },
+  { id: 52,  name: "Rashid Khan",          role: "ALR", team: "GT",   drafted: false },
   { id: 53,  name: "Jos Buttler",          role: "WK",   team: "GT",   drafted: false }, // WK
   { id: 54,  name: "B Sai Sudharsan",      role: "BAT",  team: "GT",   drafted: false },
   { id: 55,  name: "Kagiso Rabada",        role: "BOWL", team: "GT",   drafted: false },
   { id: 56,  name: "Mohammed Siraj",       role: "BOWL", team: "GT",   drafted: false },
   { id: 57,  name: "Washington Sundar",    role: "ALR",  team: "GT",   drafted: false },
-  { id: 58,  name: "Rahul Tewatia",        role: "ALR",  team: "GT",   drafted: false },
+  { id: 58,  name: "Rahul Tewatia",        role: "BAT",  team: "GT",   drafted: false },
   { id: 59,  name: "Prasidh Krishna",      role: "BOWL", team: "GT",   drafted: false },
   { id: 60,  name: "R Sai Kishore",        role: "BOWL", team: "GT",   drafted: false },
   { id: 61,  name: "Glenn Phillips",       role: "ALR",  team: "GT",   drafted: false }, // bats + off-spin
-  { id: 62,  name: "Jayant Yadav",         role: "ALR",  team: "GT",   drafted: false },
+  { id: 62,  name: "Jayant Yadav",         role: "BOWL",  team: "GT",   drafted: false },
   { id: 63,  name: "Gurnoor Brar",         role: "BOWL", team: "GT",   drafted: false },
   { id: 64,  name: "Nishant Sindhu",       role: "ALR",  team: "GT",   drafted: false }, // ALR
-  { id: 65,  name: "Arshad Khan",          role: "BOWL", team: "GT",   drafted: false },
+  { id: 65,  name: "Arshad Khan",          role: "ALR", team: "GT",   drafted: false },
   { id: 66,  name: "Ishant Sharma",        role: "BOWL", team: "GT",   drafted: false },
   { id: 67,  name: "M Shahrukh Khan",      role: "BAT",  team: "GT",   drafted: false },
   { id: 68,  name: "Kumar Kushagra",       role: "WK",   team: "GT",   drafted: false },
-  { id: 69,  name: "Manav Suthar",         role: "BOWL", team: "GT",   drafted: false }, // off-spin bowler
+  { id: 69,  name: "Manav Suthar",         role: "ALR", team: "GT",   drafted: false }, // off-spin bowler
   { id: 70,  name: "Anuj Rawat",           role: "WK",   team: "GT",   drafted: false },
   { id: 71,  name: "Jason Holder",         role: "ALR",  team: "GT",   drafted: false },
   { id: 72,  name: "Tom Banton",           role: "WK",   team: "GT",   drafted: false }, // WK-bat
