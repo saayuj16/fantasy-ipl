@@ -720,6 +720,24 @@ export function DraftPage({ leagueCode }) {
   const toggleTeamCollapse = (slotId) => setCollapsedTeams((prev) => ({ ...prev, [slotId]: !prev[slotId] }));
   const isTeamCollapsed = (slotId) => (collapsedTeams[slotId] ?? isMobileNow());
 
+  // ── Auto-start season when draft completes ────────────────────
+  const autoFinalizeRef = useRef(false);
+  const isDraftComplete = useMemo(() => {
+    if (!started || !teams.length) return false;
+    return teams.every(t => (t.squadIds || []).length >= MAX_SQUAD);
+  }, [started, teams]);
+
+  useEffect(() => {
+    if (!isDraftComplete || !isHost || autoFinalizeRef.current) return;
+    if (activeLeague?.phase === "season") return; // already done
+    autoFinalizeRef.current = true;
+    // Small delay so the last pick UI settles before transitioning
+    const timer = setTimeout(() => {
+      hostFinalizeDraftStartSeason();
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [isDraftComplete, isHost, activeLeague?.phase]); // eslint-disable-line
+
   if (!joined) {
     return (
       <div className="panel" style={{ maxWidth: 480, margin: "20px auto", padding: 24 }}>
@@ -764,6 +782,22 @@ export function DraftPage({ leagueCode }) {
 
   return (
     <div className="App">
+      {/* Draft complete banner — visible to everyone */}
+      {isDraftComplete && (
+        <div style={{
+          padding: "14px 20px", margin: "12px 0",
+          background: "rgba(74,222,128,0.1)", border: "1px solid rgba(74,222,128,0.35)",
+          borderRadius: "var(--radius)", textAlign: "center",
+        }}>
+          <div style={{ fontSize: 16, fontWeight: 800, color: "var(--green)", marginBottom: 4 }}>
+            🏆 Draft Complete!
+          </div>
+          <div style={{ fontSize: 13, color: "var(--text-dim)" }}>
+            All squads are full. The season is starting automatically — head to <strong style={{ color: "var(--text)" }}>Matchup</strong> or <strong style={{ color: "var(--text)" }}>Set Lineup</strong>.
+          </div>
+        </div>
+      )}
+
       <div className={`sticky-bar ${isMyTurn ? "myturn" : ""}`}>
         <div className="sticky-row">
           <div>
@@ -832,9 +866,17 @@ export function DraftPage({ leagueCode }) {
             <button onClick={hostTogglePause} disabled={!started}>{paused ? "Resume" : "Pause"}</button>
             <button onClick={hostUndoPick} disabled={!started || picks.length === 0}>Undo Last Pick</button>
             <button onClick={hostResetRoom}>Reset Room</button>
-            <button onClick={hostFinalizeDraftStartSeason}>Finalize Draft → Start Season</button>
           </div>
-          {seasonStatus ? <div style={{ marginTop: 10 }}>{seasonStatus}</div> : null}
+          {isDraftComplete && (
+            <div style={{ marginTop: 10, padding: "8px 12px", background: "rgba(74,222,128,0.1)", border: "1px solid rgba(74,222,128,0.3)", borderRadius: "var(--radius-sm)", fontSize: 13, color: "var(--green)" }}>
+              ✓ Draft complete — season starting automatically…
+            </div>
+          )}
+          {seasonStatus && !isDraftComplete && (
+            <div style={{ marginTop: 10, fontSize: 13, color: seasonStatus.startsWith("Season") ? "var(--green)" : "var(--red)" }}>
+              {seasonStatus}
+            </div>
+          )}
         </div>
       ) : null}
 

@@ -18,18 +18,25 @@ function useNow(intervalMs = 30000) {
 
 // Slot definitions: slotId, label, eligibleRoles
 const SLOT_DEFINITIONS = [
-  { id: "wk1",   label: "WK",     eligible: ["WK"]                      },
-  { id: "bat1",  label: "BAT 1",  eligible: ["BAT", "WK"]               },
-  { id: "bat2",  label: "BAT 2",  eligible: ["BAT", "WK"]               },
-  { id: "bat3",  label: "BAT 3",  eligible: ["BAT", "WK"]               },
-  { id: "bowl1", label: "BOWL 1", eligible: ["BOWL"]                     },
-  { id: "bowl2", label: "BOWL 2", eligible: ["BOWL"]                     },
-  { id: "bowl3", label: "BOWL 3", eligible: ["BOWL"]                     },
-  { id: "ar1",   label: "AR 1",   eligible: ["ALR"]                 },
-  { id: "ar2",   label: "AR 2",   eligible: ["ALR"]                 },
-  { id: "flex1", label: "FLEX 1", eligible: ["BAT","BOWL","ALR","WK"] },
-  { id: "flex2", label: "FLEX 2", eligible: ["BAT","BOWL","ALR","WK"] },
+  { id: "wk1",   label: "WK",     eligible: ["WK"]                           },
+  { id: "bat1",  label: "BAT 1",  eligible: ["BAT", "WK"]                    },
+  { id: "bat2",  label: "BAT 2",  eligible: ["BAT", "WK"]                    },
+  { id: "bat3",  label: "BAT 3",  eligible: ["BAT", "WK"]                    },
+  { id: "bowl1", label: "BOWL 1", eligible: ["BOWL"]                          },
+  { id: "bowl2", label: "BOWL 2", eligible: ["BOWL"]                          },
+  { id: "bowl3", label: "BOWL 3", eligible: ["BOWL"]                          },
+  { id: "ar1",   label: "AR 1",   eligible: ["ALR", "ALLROUND"]               },
+  { id: "ar2",   label: "AR 2",   eligible: ["ALR", "ALLROUND"]               },
+  { id: "flex1", label: "FLEX 1", eligible: ["BAT","BOWL","ALR","ALLROUND","WK"] },
+  { id: "flex2", label: "FLEX 2", eligible: ["BAT","BOWL","ALR","ALLROUND","WK"] },
 ];
+
+// Normalise role — handles legacy "ALLROUND" stored in Firebase before rename
+function normaliseRole(role) {
+  if (!role) return "";
+  if (role === "ALLROUND") return "ALR";
+  return role;
+}
 
 const SLOT_LABELS = {
   wk1:   { short: "WK",   color: "var(--purple)" },
@@ -46,7 +53,8 @@ const SLOT_LABELS = {
 };
 
 function canFillSlot(player, slotDef) {
-  return slotDef.eligible.includes(player.role);
+  const role = normaliseRole(player.role);
+  return slotDef.eligible.includes(role) || slotDef.eligible.includes(player.role);
 }
 
 // Returns slot errors: array of slot ids that are empty or have wrong role
@@ -165,7 +173,7 @@ function SlotRow({ slotDef, assignedPlayer, onAssign, onClear, isCaptain, isVC, 
                 onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,0.04)"}
                 onMouseLeave={e => e.currentTarget.style.background = "transparent"}
               >
-                <span className={`role-chip role-${p.role}`}>{p.role}</span>
+                <span className={`role-chip role-${normaliseRole(p.role)}`}>{normaliseRole(p.role)}</span>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>{p.name}</span>
                 <span className="team-chip" style={{ marginLeft: "auto", color: IPL_TEAMS[p.team]?.color }}>
                   {p.team}
@@ -209,7 +217,7 @@ function SlotDropdown({ slotDef, current, eligibleBench, onAssign }) {
                 borderBottom: "1px solid var(--border)", fontSize: 12 }}
               onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,0.04)"}
               onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
-              <span className={`role-chip role-${p.role}`} style={{ fontSize: 8 }}>{p.role}</span>
+              <span className={`role-chip role-${normaliseRole(p.role)}`} style={{ fontSize: 8 }}>{p.role}</span>
               <span style={{ flex: 1, fontWeight: 600 }}>{p.name}</span>
               <span style={{ fontSize: 10, color: IPL_TEAMS[p.team]?.color }}>{p.team}</span>
             </div>
@@ -486,7 +494,7 @@ export function LineupPage({ leagueCode }) {
                         <div className="player-name-cell">
                           <div className="name">{player.name}</div>
                           <div className="meta">
-                            <span className={`role-chip role-${player.role}`} style={{ fontSize: 8 }}>{player.role}</span>
+                            <span className={`role-chip role-${normaliseRole(player.role)}`} style={{ fontSize: 8 }}>{normaliseRole(player.role)}</span>
                             <span style={{ fontSize: 10, color: IPL_TEAMS[player.team]?.color }}>{player.team}</span>
                           </div>
                         </div>
@@ -586,7 +594,7 @@ export function LineupPage({ leagueCode }) {
                       <div className="player-name-cell">
                         <div className="name">{p.name}</div>
                         <div className="meta">
-                          <span className={`role-chip role-${p.role}`} style={{ fontSize: 8 }}>{p.role}</span>
+                          <span className={`role-chip role-${normaliseRole(p.role)}`} style={{ fontSize: 8 }}>{p.role}</span>
                           <span style={{ fontSize: 10, color: IPL_TEAMS[p.team]?.color }}>{p.team}</span>
                         </div>
                       </div>
