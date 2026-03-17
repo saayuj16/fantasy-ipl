@@ -3,7 +3,7 @@ import { auth, db } from "../firebase";
 import { ref, onValue } from "firebase/database";
 
 const PRIMARY_TABS = (isDraftOver) => [
-  { key: "matchup",   label: "My Team"    },
+  { key: "matchup",   label: "Matchup"    },
   { key: "draft",     label: isDraftOver ? "Draft Recap" : "Draft" },
   { key: "lineup",    label: "Set Lineup" },
   { key: "season",    label: "Scoreboard" },
@@ -12,11 +12,11 @@ const PRIMARY_TABS = (isDraftOver) => [
 ];
 
 const MORE_TABS = () => [
-  { key: "waiver",   label: "Waivers"  },
-  { key: "trades",   label: "Trades"   },
-  { key: "myteam",   label: "My Team Settings" },
-  { key: "playoffs", label: "Playoffs" },
-  { key: "summary",  label: "Summary"  },
+  { key: "myteam",   label: "My Team"   },
+  { key: "waiver",   label: "Waivers"   },
+  { key: "trades",   label: "Trades"    },
+  { key: "playoffs", label: "Playoffs"  },
+  { key: "summary",  label: "Summary"   },
 ];
 
 export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
