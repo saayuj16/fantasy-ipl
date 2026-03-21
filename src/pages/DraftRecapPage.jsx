@@ -115,7 +115,16 @@ export function DraftRecapPage({ leagueCode, room, league }) {
     return arr;
   }, [room?.picks]);
 
-  const teams = useMemo(() => room?.teams || [], [room?.teams]);
+  const draftOrder = useMemo(() => room?.settings?.draftOrder || [], [room?.settings?.draftOrder]);
+  const teams = useMemo(() => {
+    const allTeams = room?.teams || [];
+    if (!draftOrder.length) return allTeams;
+    return [...allTeams].sort((a, b) => {
+      const ai = draftOrder.indexOf(a.name);
+      const bi = draftOrder.indexOf(b.name);
+      return (ai === -1 ? 9999 : ai) - (bi === -1 ? 9999 : bi);
+    });
+  }, [room?.teams, draftOrder]);
   const playerMap = useMemo(() => room?.players || {}, [room?.players]);
   const slots = useMemo(() => room?.slots || {}, [room?.slots]);
 
