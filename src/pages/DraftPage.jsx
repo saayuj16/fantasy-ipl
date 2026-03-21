@@ -155,7 +155,9 @@ export function DraftPage({ leagueCode }) {
 
   const isHost = roomData?.hostId === clientId;
   const slotLabel = (slotId) => {
-    const n = roomData?.slots?.[slotId]?.name;
+    const custom = roomData?.teamCustom?.[slotId]?.name;
+    const slot   = roomData?.slots?.[slotId]?.name;
+    const n = custom || slot;
     const cleaned = typeof n === "string" ? n.trim() : "";
     return cleaned ? cleaned : slotId;
   };

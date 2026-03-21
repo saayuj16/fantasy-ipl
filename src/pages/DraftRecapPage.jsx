@@ -115,6 +115,7 @@ export function DraftRecapPage({ leagueCode, room, league }) {
     return arr;
   }, [room?.picks]);
 
+  const teamCustom = useMemo(() => room?.teamCustom || {}, [room?.teamCustom]);
   const draftOrder = useMemo(() => room?.settings?.draftOrder || [], [room?.settings?.draftOrder]);
   const teams = useMemo(() => {
     const allTeams = room?.teams || [];
@@ -129,7 +130,7 @@ export function DraftRecapPage({ leagueCode, room, league }) {
   const slots = useMemo(() => room?.slots || {}, [room?.slots]);
 
   const slotLabel = (slotId) => {
-    const n = slots[slotId]?.name;
+    const n = teamCustom[slotId]?.name || slots[slotId]?.name;
     return (typeof n === "string" && n.trim()) ? n.trim() : slotId;
   };
 

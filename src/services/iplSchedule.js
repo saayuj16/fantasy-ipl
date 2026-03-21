@@ -11,31 +11,34 @@ const ist = (dateStr, hour = 19, min = 30) => {
   return Date.UTC(y, m - 1, d, hour - 5, min - 30);
 };
 
-// IPL 2026 confirmed fixtures (first 20 matches)
+// IPL 2026 confirmed fixtures (first 20 matches).
+// homeGame / awayGame = which game number this is for each team this season.
+// These are used to route player stats to the correct fantasy week (week N =
+// each player's N-th IPL game, regardless of calendar date).
 export const IPL_2026_MATCHES = [
-  { match: 1,  date: "2026-03-28", home: "RCB",  away: "SRH",  time: ist("2026-03-28", 19, 30) },
-  { match: 2,  date: "2026-03-29", home: "MI",   away: "KKR",  time: ist("2026-03-29", 19, 30) },
-  { match: 3,  date: "2026-03-30", home: "RR",   away: "CSK",  time: ist("2026-03-30", 19, 30) },
-  { match: 4,  date: "2026-03-31", home: "PBKS", away: "GT",   time: ist("2026-03-31", 19, 30) },
-  { match: 5,  date: "2026-04-01", home: "LSG",  away: "DC",   time: ist("2026-04-01", 19, 30) },
-  { match: 6,  date: "2026-04-02", home: "KKR",  away: "RR",   time: ist("2026-04-02", 19, 30) },
-  { match: 7,  date: "2026-04-03", home: "SRH",  away: "PBKS", time: ist("2026-04-03", 19, 30) },
+  { match: 1,  date: "2026-03-28", home: "RCB",  away: "SRH",  time: ist("2026-03-28", 19, 30), homeGame: 1, awayGame: 1 },
+  { match: 2,  date: "2026-03-29", home: "MI",   away: "KKR",  time: ist("2026-03-29", 19, 30), homeGame: 1, awayGame: 1 },
+  { match: 3,  date: "2026-03-30", home: "RR",   away: "CSK",  time: ist("2026-03-30", 19, 30), homeGame: 1, awayGame: 1 },
+  { match: 4,  date: "2026-03-31", home: "PBKS", away: "GT",   time: ist("2026-03-31", 19, 30), homeGame: 1, awayGame: 1 },
+  { match: 5,  date: "2026-04-01", home: "LSG",  away: "DC",   time: ist("2026-04-01", 19, 30), homeGame: 1, awayGame: 1 },
+  { match: 6,  date: "2026-04-02", home: "KKR",  away: "RR",   time: ist("2026-04-02", 19, 30), homeGame: 2, awayGame: 2 },
+  { match: 7,  date: "2026-04-03", home: "SRH",  away: "PBKS", time: ist("2026-04-03", 19, 30), homeGame: 2, awayGame: 2 },
   // Double-header April 4
-  { match: 8,  date: "2026-04-04", home: "DC",   away: "MI",   time: ist("2026-04-04", 15, 30) },
-  { match: 9,  date: "2026-04-04", home: "GT",   away: "RR",   time: ist("2026-04-04", 19, 30) },
-  { match: 10, date: "2026-04-05", home: "CSK",  away: "LSG",  time: ist("2026-04-05", 19, 30) },
-  { match: 11, date: "2026-04-06", home: "RCB",  away: "MI",   time: ist("2026-04-06", 19, 30) },
-  { match: 12, date: "2026-04-06", home: "KKR",  away: "DC",   time: ist("2026-04-06", 15, 30) },
-  { match: 13, date: "2026-04-07", home: "RR",   away: "SRH",  time: ist("2026-04-07", 19, 30) },
-  { match: 14, date: "2026-04-08", home: "PBKS", away: "LSG",  time: ist("2026-04-08", 19, 30) },
-  { match: 15, date: "2026-04-09", home: "GT",   away: "CSK",  time: ist("2026-04-09", 19, 30) },
-  { match: 16, date: "2026-04-10", home: "MI",   away: "SRH",  time: ist("2026-04-10", 19, 30) },
+  { match: 8,  date: "2026-04-04", home: "DC",   away: "MI",   time: ist("2026-04-04", 15, 30), homeGame: 2, awayGame: 2 },
+  { match: 9,  date: "2026-04-04", home: "GT",   away: "RR",   time: ist("2026-04-04", 19, 30), homeGame: 2, awayGame: 3 },
+  { match: 10, date: "2026-04-05", home: "CSK",  away: "LSG",  time: ist("2026-04-05", 19, 30), homeGame: 2, awayGame: 2 },
+  { match: 11, date: "2026-04-06", home: "RCB",  away: "MI",   time: ist("2026-04-06", 19, 30), homeGame: 2, awayGame: 3 },
+  { match: 12, date: "2026-04-06", home: "KKR",  away: "DC",   time: ist("2026-04-06", 15, 30), homeGame: 3, awayGame: 3 },
+  { match: 13, date: "2026-04-07", home: "RR",   away: "SRH",  time: ist("2026-04-07", 19, 30), homeGame: 4, awayGame: 3 },
+  { match: 14, date: "2026-04-08", home: "PBKS", away: "LSG",  time: ist("2026-04-08", 19, 30), homeGame: 3, awayGame: 3 },
+  { match: 15, date: "2026-04-09", home: "GT",   away: "CSK",  time: ist("2026-04-09", 19, 30), homeGame: 3, awayGame: 3 },
+  { match: 16, date: "2026-04-10", home: "MI",   away: "SRH",  time: ist("2026-04-10", 19, 30), homeGame: 4, awayGame: 4 },
   // Double-header April 11
-  { match: 17, date: "2026-04-11", home: "DC",   away: "RR",   time: ist("2026-04-11", 15, 30) },
-  { match: 18, date: "2026-04-11", home: "LSG",  away: "KKR",  time: ist("2026-04-11", 19, 30) },
+  { match: 17, date: "2026-04-11", home: "DC",   away: "RR",   time: ist("2026-04-11", 15, 30), homeGame: 4, awayGame: 5 },
+  { match: 18, date: "2026-04-11", home: "LSG",  away: "KKR",  time: ist("2026-04-11", 19, 30), homeGame: 4, awayGame: 4 },
   // Double-header April 12
-  { match: 19, date: "2026-04-12", home: "CSK",  away: "PBKS", time: ist("2026-04-12", 15, 30) },
-  { match: 20, date: "2026-04-12", home: "RCB",  away: "GT",   time: ist("2026-04-12", 19, 30) },
+  { match: 19, date: "2026-04-12", home: "CSK",  away: "PBKS", time: ist("2026-04-12", 15, 30), homeGame: 4, awayGame: 4 },
+  { match: 20, date: "2026-04-12", home: "RCB",  away: "GT",   time: ist("2026-04-12", 19, 30), homeGame: 3, awayGame: 4 },
 ];
 
 // Fantasy weeks: a week = 7-day window starting when its first game kicks off.

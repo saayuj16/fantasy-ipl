@@ -6,6 +6,7 @@ import { auth, db } from "../firebase";
 import { ref, onValue, get, update } from "firebase/database";
 import { calcPlayerPoints } from "../services/scoring";
 import { LiveScorePoller, matchPlayerName } from "../services/liveScores";
+import { IPL_2026_MATCHES } from "../services/iplSchedule";
 
 const DEFAULT_RULES = {
   batting: {
@@ -72,13 +73,14 @@ function useDebounce(fn, delay) {
 export function ScoreEntryPage({ leagueCode }) {
   const uid = auth.currentUser?.uid;
 
-  const [league,     setLeague]     = useState(null);
-  const [room,       setRoom]       = useState(null);
-  const [week,       setWeek]       = useState(1);
-  const [saving,     setSaving]     = useState(false);
-  const [status,     setStatus]     = useState("");
-  const [stats,      setStats]      = useState({});
-  const [search,     setSearch]     = useState("");
+  const [league,       setLeague]       = useState(null);
+  const [room,         setRoom]         = useState(null);
+  const [week,         setWeek]         = useState(1);
+  const [iplMatchNum,  setIplMatchNum]  = useState(""); // IPL fixture number (match-based entry)
+  const [saving,       setSaving]       = useState(false);
+  const [status,       setStatus]       = useState("");
+  const [stats,        setStats]        = useState({});
+  const [search,       setSearch]       = useState("");
 
   // Live API state
   const [apiKey,       setApiKey]       = useState(localStorage.getItem("cricket_api_key") || "");
@@ -109,14 +111,29 @@ export function ScoreEntryPage({ leagueCode }) {
     return room?.hostId === uid || league?.ownerUid === uid;
   }, [uid, room?.hostId, league?.ownerUid]);
 
-  // Load existing stats for this week
+  // Resolve the selected IPL fixture (when using match-based entry)
+  const iplFixture = useMemo(
+    () => IPL_2026_MATCHES.find(m => m.match === Number(iplMatchNum)) || null,
+    [iplMatchNum]
+  );
+
+  // Load existing stats — in match mode load both game-week buckets for the two teams
   useEffect(() => {
-    if (!leagueCode || !week) return;
+    if (!leagueCode) return;
     const code = leagueCode.toUpperCase();
-    get(ref(db, `leagues/${code}/season/stats/${week}`)).then(snap => {
-      setStats(snap.exists() ? snap.val() : {});
-    });
-  }, [leagueCode, week]);
+    if (iplFixture) {
+      const weeks = [...new Set([iplFixture.homeGame, iplFixture.awayGame])];
+      Promise.all(weeks.map(w => get(ref(db, `leagues/${code}/season/stats/${w}`)))).then(snaps => {
+        const merged = {};
+        snaps.forEach(snap => { if (snap.exists()) Object.assign(merged, snap.val()); });
+        setStats(merged);
+      });
+    } else {
+      get(ref(db, `leagues/${code}/season/stats/${week}`)).then(snap => {
+        setStats(snap.exists() ? snap.val() : {});
+      });
+    }
+  }, [leagueCode, week, iplFixture]);
 
   const allPlayers = useMemo(() => {
     if (!room) return [];
@@ -128,10 +145,15 @@ export function ScoreEntryPage({ leagueCode }) {
   }, [room]);
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return allPlayers;
+    let list = allPlayers;
+    // In match mode, only show players from the two IPL teams in the match
+    if (iplFixture) {
+      list = list.filter(p => p.team === iplFixture.home || p.team === iplFixture.away);
+    }
+    if (!search.trim()) return list;
     const q = search.toLowerCase();
-    return allPlayers.filter(p => p.name.toLowerCase().includes(q));
-  }, [allPlayers, search]);
+    return list.filter(p => p.name.toLowerCase().includes(q));
+  }, [allPlayers, search, iplFixture]);
 
   const getStat  = (pid) => stats[String(pid)] || EMPTY_STAT();
 
@@ -151,53 +173,92 @@ export function ScoreEntryPage({ leagueCode }) {
   const pushAllScores = useCallback(async (currentStats) => {
     if (!leagueCode) return;
     const code = leagueCode.toUpperCase();
-    const playerPoints = {};
+
+    // Build a player-id → IPL team map from the roster
+    const playerIplTeam = {};
+    if (room) {
+      const pm = room.players || {};
+      Object.values(pm).forEach(p => { if (p?.id) playerIplTeam[String(p.id)] = p.team || ""; });
+    }
+
+    // Determine which fantasy week each player's stats belong to.
+    // In match mode: home-team players → homeGame, away-team players → awayGame.
+    // In manual week mode: everyone → selected week.
+    const getTargetWeek = (pid) => {
+      if (!iplFixture) return week;
+      const iplTeam = playerIplTeam[String(pid)] || "";
+      if (iplTeam === iplFixture.home) return iplFixture.homeGame;
+      if (iplTeam === iplFixture.away) return iplFixture.awayGame;
+      return week; // fallback
+    };
+
+    // Group stats and points by target week
+    const statsByWeek = {};
+    const pointsByWeek = {};
     for (const [pid, stat] of Object.entries(currentStats)) {
       const normalized = {
         bat:  { runs: n(stat.bat?.runs), balls: n(stat.bat?.balls), fours: n(stat.bat?.fours), sixes: n(stat.bat?.sixes), out: !!stat.bat?.out },
         bowl: { overs: n(stat.bowl?.overs), runs: n(stat.bowl?.runs), wkts: n(stat.bowl?.wkts), maidens: n(stat.bowl?.maidens), dots: n(stat.bowl?.dots) },
         fld:  { catches: n(stat.fld?.catches), stumpings: n(stat.fld?.stumpings), runoutDirect: n(stat.fld?.runoutDirect), runoutAssist: n(stat.fld?.runoutAssist) },
       };
-      playerPoints[pid] = calcPlayerPoints(normalized, DEFAULT_RULES);
+      const pts = calcPlayerPoints(normalized, DEFAULT_RULES);
+      const w = getTargetWeek(pid);
+      if (!statsByWeek[w]) { statsByWeek[w] = {}; pointsByWeek[w] = {}; }
+      statsByWeek[w][pid] = stat;
+      pointsByWeek[w][pid] = pts;
     }
 
-    const dbUpdates = {
-      [`leagues/${code}/season/stats/${week}`]: currentStats,
-      [`leagues/${code}/season/playerPoints/${week}`]: playerPoints,
-    };
-
-    // Recompute team totals from lineups
-    const lineupsSnap = await get(ref(db, `leagues/${code}/season/lineups/${week}`));
-    const lineups = lineupsSnap.val() || {};
-    const teamTotals = {};
-    for (const [teamName, ld] of Object.entries(lineups)) {
-      const starters  = (ld?.starters || []).map(String);
-      const captainId = ld?.captainId ? String(ld.captainId) : null;
-      const vcId      = ld?.vcId      ? String(ld.vcId)      : null;
-      let total = 0;
-      for (const pid of starters) {
-        const base = playerPoints[pid] || 0;
-        const mult = pid === captainId ? 2 : pid === vcId ? 1.5 : 1;
-        total += base * mult;
+    const dbUpdates = {};
+    for (const [w, wStats] of Object.entries(statsByWeek)) {
+      // Merge into existing stats for this week (don't wipe other teams)
+      const existingSnap = await get(ref(db, `leagues/${code}/season/stats/${w}`));
+      const existing = existingSnap.val() || {};
+      const merged = { ...existing, ...wStats };
+      const mergedPoints = {};
+      for (const [pid, stat] of Object.entries(merged)) {
+        const nm = {
+          bat:  { runs: n(stat.bat?.runs), balls: n(stat.bat?.balls), fours: n(stat.bat?.fours), sixes: n(stat.bat?.sixes), out: !!stat.bat?.out },
+          bowl: { overs: n(stat.bowl?.overs), runs: n(stat.bowl?.runs), wkts: n(stat.bowl?.wkts), maidens: n(stat.bowl?.maidens), dots: n(stat.bowl?.dots) },
+          fld:  { catches: n(stat.fld?.catches), stumpings: n(stat.fld?.stumpings), runoutDirect: n(stat.fld?.runoutDirect), runoutAssist: n(stat.fld?.runoutAssist) },
+        };
+        mergedPoints[pid] = calcPlayerPoints(nm, DEFAULT_RULES);
       }
-      teamTotals[teamName] = Math.round(total);
-    }
-    dbUpdates[`leagues/${code}/season/teamPoints/${week}`] = teamTotals;
+      dbUpdates[`leagues/${code}/season/stats/${w}`] = merged;
+      dbUpdates[`leagues/${code}/season/playerPoints/${w}`] = mergedPoints;
 
-    // Write matchup scores
-    const schedSnap = await get(ref(db, `leagues/${code}/season/schedule/${week}`));
-    const schedWeek = schedSnap.val();
-    if (schedWeek?.matchups) {
-      dbUpdates[`leagues/${code}/season/schedule/${week}/matchups`] = schedWeek.matchups.map(m => ({
-        ...m,
-        homePoints: teamTotals[m.home] ?? m.homePoints ?? null,
-        awayPoints: teamTotals[m.away] ?? m.awayPoints ?? null,
-      }));
+      // Recompute team totals for this week from lineups
+      const lineupsSnap = await get(ref(db, `leagues/${code}/season/lineups/${w}`));
+      const lineups = lineupsSnap.val() || {};
+      const teamTotals = {};
+      for (const [teamName, ld] of Object.entries(lineups)) {
+        const starters  = (ld?.starters || []).map(String);
+        const captainId = ld?.captainId ? String(ld.captainId) : null;
+        const vcId      = ld?.vcId      ? String(ld.vcId)      : null;
+        let total = 0;
+        for (const pid of starters) {
+          const base = mergedPoints[pid] || 0;
+          const mult = pid === captainId ? 2 : pid === vcId ? 1.5 : 1;
+          total += base * mult;
+        }
+        teamTotals[teamName] = Math.round(total);
+      }
+      dbUpdates[`leagues/${code}/season/teamPoints/${w}`] = teamTotals;
+
+      // Write matchup scores for this week
+      const schedSnap = await get(ref(db, `leagues/${code}/season/schedule/${w}`));
+      const schedWeek = schedSnap.val();
+      if (schedWeek?.matchups) {
+        dbUpdates[`leagues/${code}/season/schedule/${w}/matchups`] = schedWeek.matchups.map(m => ({
+          ...m,
+          homePoints: teamTotals[m.home] ?? m.homePoints ?? null,
+          awayPoints: teamTotals[m.away] ?? m.awayPoints ?? null,
+        }));
+      }
     }
 
     await update(ref(db), dbUpdates);
     setLastPoll(new Date());
-  }, [leagueCode, week]);
+  }, [leagueCode, week, iplFixture, room]);
 
   // Debounced auto-save on every stat change
   const debouncedPush = useDebounce(pushAllScores, 800);
@@ -346,13 +407,39 @@ export function ScoreEntryPage({ leagueCode }) {
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <span className="label">Week</span>
-              <select value={week} onChange={e => setWeek(Number(e.target.value))}>
-                {Array.from({ length: 12 }, (_, i) => i + 1).map(w => (
-                  <option key={w} value={w}>Week {w}</option>
-                ))}
-              </select>
+            <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <span className="label">IPL Match</span>
+                <select value={iplMatchNum} onChange={e => { setIplMatchNum(e.target.value); setStats({}); setStatus(""); }}>
+                  <option value="">— manual week —</option>
+                  {IPL_2026_MATCHES.map(m => (
+                    <option key={m.match} value={m.match}>
+                      M{m.match}: {m.home} (G{m.homeGame}) vs {m.away} (G{m.awayGame}) · {m.date}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {!iplMatchNum && (
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <span className="label">Week</span>
+                  <select value={week} onChange={e => setWeek(Number(e.target.value))}>
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map(w => (
+                      <option key={w} value={w}>Week {w}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {iplFixture && (
+                <div style={{ fontSize: 12, color: "var(--text-dim)", padding: "4px 10px", background: "rgba(245,166,35,0.08)", border: "1px solid rgba(245,166,35,0.2)", borderRadius: "var(--radius-sm)" }}>
+                  {iplFixture.home} players → <strong style={{ color: "var(--gold)" }}>Week {iplFixture.homeGame}</strong>
+                  {iplFixture.homeGame !== iplFixture.awayGame && (
+                    <> · {iplFixture.away} players → <strong style={{ color: "var(--gold)" }}>Week {iplFixture.awayGame}</strong></>
+                  )}
+                  {iplFixture.homeGame === iplFixture.awayGame && (
+                    <> · {iplFixture.away} players → <strong style={{ color: "var(--gold)" }}>Week {iplFixture.awayGame}</strong></>
+                  )}
+                </div>
+              )}
             </div>
             <button className="primary" onClick={saveAllScores} disabled={saving}>
               {saving ? "Saving…" : "Save Now"}
