@@ -1,7 +1,7 @@
 // src/pages/SeasonPage.jsx
 import React, { useEffect, useMemo, useState } from "react";
 import { db, auth } from "../firebase";
-import { ref, update } from "firebase/database";
+import { ref, update, onValue } from "firebase/database";
 import { subscribeLeague, getWeekSchedule } from "../services/leagueApi";
 import { WeekPicker } from "../components/WeekPicker";
 import { MatchupCard } from "../components/MatchupCard";
@@ -10,6 +10,7 @@ import { FANTASY_WEEKS, getCurrentFantasyWeek } from "../services/iplSchedule";
 
 export function SeasonPage({ leagueCode }) {
   const [league, setLeague] = useState(null);
+  const [room,   setRoom]   = useState(null);
   const [week,   setWeek]   = useState(1);
   const [weekStartStatus, setWeekStartStatus] = useState("");
 
@@ -19,6 +20,14 @@ export function SeasonPage({ leagueCode }) {
   useEffect(() => {
     return subscribeLeague(db, leagueCode, setLeague);
   }, [leagueCode]);
+
+  useEffect(() => {
+    if (!leagueCode) return;
+    const unsub = onValue(ref(db, `rooms/${leagueCode.toUpperCase()}`), s => setRoom(s.val() || null));
+    return () => unsub();
+  }, [leagueCode]);
+
+  const teamName = (slot) => room?.teamCustom?.[slot]?.name || room?.slots?.[slot]?.name || slot;
 
   useEffect(() => {
     if (league?.season?.week) setWeek(league.season.week);
@@ -138,7 +147,11 @@ export function SeasonPage({ leagueCode }) {
             </div>
           ) : (
             matchups.map((m, i) => (
-              <MatchupCard key={`${m.home}-${m.away}-${i}`} matchup={m} />
+              <MatchupCard key={`${m.home}-${m.away}-${i}`} matchup={{
+                ...m,
+                home: teamName(m.home),
+                away: teamName(m.away),
+              }} />
             ))
           )}
         </div>
@@ -161,7 +174,7 @@ export function SeasonPage({ leagueCode }) {
               }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <div className={`rank-badge rank-${i + 1}`}>{i + 1}</div>
-                  <span style={{ fontWeight: 600 }}>{team}</span>
+                  <span style={{ fontWeight: 600 }}>{teamName(team)}</span>
                 </div>
                 <div style={{
                   fontFamily: "'Playfair Display', Georgia, serif",
