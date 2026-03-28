@@ -1,8 +1,7 @@
 // src/pages/TeamSettingsPage.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { auth, db, storage } from "../firebase";
+import { auth, db } from "../firebase";
 import { ref as dbRef, onValue, update } from "firebase/database";
-import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
 import { TeamLogo } from "../components/TeamLogo";
 
 const PRESET_COLORS = [
@@ -63,36 +62,38 @@ export function TeamSettingsPage({ leagueCode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mySlot]);
 
-  // Handle file selection — show local preview immediately
+  // Resize image on canvas → base64 JPEG (~5–15KB), no Firebase Storage needed
+  const processImage = (file) => new Promise((resolve, reject) => {
+    const img = new Image();
+    const blobUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      const MAX = 160;
+      const scale = Math.min(MAX / img.width, MAX / img.height, 1);
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+      const canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h;
+      canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(blobUrl);
+      resolve(canvas.toDataURL("image/jpeg", 0.75));
+    };
+    img.onerror = () => { URL.revokeObjectURL(blobUrl); reject(new Error("Could not load image")); };
+    img.src = blobUrl;
+  });
+
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) { setStatus("Image must be under 2MB."); return; }
-
-    // Local preview
-    const reader = new FileReader();
-    reader.onload = (ev) => setPreviewUrl(ev.target.result);
-    reader.readAsDataURL(file);
-
-    // Upload to Firebase Storage
     setUploading(true);
-    setStatus("Uploading…");
+    setStatus("Processing…");
     try {
-      const code = leagueCode.toUpperCase();
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-      const path = `teamLogos/${code}/${mySlot}/${Date.now()}_${safeName}`;
-      const sRef = storageRef(storage, path);
-
-      const timeout = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("Upload timed out — check your Firebase Storage is enabled in the Firebase Console.")), 30000)
-      );
-      await Promise.race([uploadBytes(sRef, file, { contentType: file.type }), timeout]);
-      const url = await getDownloadURL(sRef);
-      setTeamImg(url);
-      setStatus("✓ Image uploaded — click Save to apply.");
+      const dataUrl = await processImage(file);
+      setPreviewUrl(dataUrl);
+      setTeamImg(dataUrl);
+      setStatus("✓ Image ready — click Save to apply.");
     } catch (err) {
-      const msg = err.code || err.message || "Unknown error";
-      setStatus("Upload failed: " + msg);
+      setStatus("Failed to process image: " + err.message);
     } finally {
       setUploading(false);
     }
