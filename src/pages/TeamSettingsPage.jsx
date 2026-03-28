@@ -76,14 +76,19 @@ export function TeamSettingsPage({ leagueCode }) {
     setStatus("Uploading…");
     try {
       const code = leagueCode.toUpperCase();
-      const path = `teamLogos/${code}/${mySlot}/${Date.now()}_${file.name}`;
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const path = `teamLogos/${code}/${mySlot}/${Date.now()}_${safeName}`;
       const sRef = storageRef(storage, path);
-      await uploadBytes(sRef, file);
+
+      const timeout = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("Upload timed out — check your Firebase Storage is enabled in the Firebase Console.")), 30000)
+      );
+      await Promise.race([uploadBytes(sRef, file), timeout]);
       const url = await getDownloadURL(sRef);
       setTeamImg(url);
       setStatus("✓ Image uploaded — click Save to apply.");
-    } catch (e) {
-      setStatus("Upload failed: " + e.message);
+    } catch (err) {
+      setStatus("Upload failed: " + (err.message || err.code || "Unknown error"));
       setPreviewUrl(null);
     } finally {
       setUploading(false);
