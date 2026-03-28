@@ -42,6 +42,9 @@ function PlayerScoreRow({ player, pts, isCaptain, isVC, isStarter, multiplier })
   );
 }
 
+const ROLE_ORDER = { BAT: 0, WK: 1, ALR: 2, BOWL: 3 };
+const byRole = (a, b) => (ROLE_ORDER[a.role] ?? 4) - (ROLE_ORDER[b.role] ?? 4);
+
 function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squadIds, playerMap, playerPoints, isMe }) {
   const captainId = lineup?.captainId ? String(lineup.captainId) : null;
   const vcId      = lineup?.vcId      ? String(lineup.vcId)      : null;
@@ -63,8 +66,8 @@ function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squ
     [rosterIds, playerMap]
   );
 
-  const starterPlayers = rosterPlayers.filter(p => starters.has(String(p.id)));
-  const benchPlayers   = rosterPlayers.filter(p => !starters.has(String(p.id)));
+  const starterPlayers = rosterPlayers.filter(p => starters.has(String(p.id))).sort(byRole);
+  const benchPlayers   = rosterPlayers.filter(p => !starters.has(String(p.id))).sort(byRole);
 
   const total = useMemo(() => {
     let t = 0;
@@ -140,9 +143,10 @@ function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squ
 export function MatchupPage({ leagueCode }) {
   const uid = auth.currentUser?.uid;
 
-  const [league, setLeague] = useState(null);
-  const [room,   setRoom]   = useState(null);
-  const [week,   setWeek]   = useState(1);
+  const [league,          setLeague]          = useState(null);
+  const [room,            setRoom]            = useState(null);
+  const [week,            setWeek]            = useState(1);
+  const [selectedMatchup, setSelectedMatchup] = useState(null);
 
   useEffect(() => {
     if (!leagueCode) return;
@@ -195,9 +199,13 @@ export function MatchupPage({ leagueCode }) {
     return matchups.find(m => m.home === mySlot || m.away === mySlot) || null;
   }, [league, week, mySlot]);
 
-  const opponent = myMatchup
-    ? (myMatchup.home === mySlot ? myMatchup.away : myMatchup.home)
-    : null;
+  // Default selected matchup to mine when week/myMatchup changes
+  useEffect(() => {
+    setSelectedMatchup(myMatchup);
+  }, [myMatchup]);
+
+  const viewHome = selectedMatchup?.home || null;
+  const viewAway = selectedMatchup?.away || null;
 
   const allMatchups = useMemo(() =>
     league?.season?.schedule?.[String(week)]?.matchups || [],
@@ -219,9 +227,9 @@ export function MatchupPage({ leagueCode }) {
               {isLive && <span style={{ marginLeft: 10, fontSize: 11, color: "var(--green)", fontFamily: "sans-serif", fontWeight: 700 }}>● LIVE</span>}
             </div>
             <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 2 }}>
-              {mySlot
-                ? `${getTeamDisplay(mySlot).displayName} vs ${opponent ? getTeamDisplay(opponent).displayName : "TBD"}`
-                : "Join a team slot to see your matchup"}
+              {selectedMatchup
+                ? `${getTeamDisplay(viewHome).displayName} vs ${getTeamDisplay(viewAway).displayName}${selectedMatchup !== myMatchup ? " · viewing" : ""}`
+                : mySlot ? "No matchup this week" : "Join a team slot to see your matchup"}
             </div>
           </div>
           <WeekPicker week={week} setWeek={setWeek} min={1} max={14} />
@@ -266,8 +274,8 @@ export function MatchupPage({ leagueCode }) {
         </div>
       )}
 
-      {/* My matchup side-by-side */}
-      {mySlot && myMatchup && (
+      {/* Matchup side-by-side */}
+      {selectedMatchup && (
         <>
           {/* Score banner */}
           <div style={{
@@ -275,7 +283,7 @@ export function MatchupPage({ leagueCode }) {
             borderRadius: "var(--radius)", padding: "14px 20px", marginBottom: 12,
             display: "flex", justifyContent: "center", alignItems: "center", gap: 24,
           }}>
-            {[mySlot, opponent].map((slot, i) => {
+            {[viewHome, viewAway].map((slot, i) => {
               if (!slot) return null;
               const { displayName, color } = getTeamDisplay(slot);
               const lu = lineups[slot];
@@ -304,29 +312,29 @@ export function MatchupPage({ leagueCode }) {
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
             <TeamColumn
-              slotId={mySlot}
-              {...getTeamDisplay(mySlot)}
-              lineup={lineups[mySlot]}
-              squadIds={squadBySlot[mySlot]}
+              slotId={viewHome}
+              {...getTeamDisplay(viewHome)}
+              lineup={lineups[viewHome]}
+              squadIds={squadBySlot[viewHome]}
               playerMap={playerMap}
               playerPoints={playerPoints}
-              isMe={true}
+              isMe={viewHome === mySlot}
             />
             <TeamColumn
-              slotId={opponent}
-              {...getTeamDisplay(opponent)}
-              lineup={lineups[opponent]}
-              squadIds={squadBySlot[opponent]}
+              slotId={viewAway}
+              {...getTeamDisplay(viewAway)}
+              lineup={lineups[viewAway]}
+              squadIds={squadBySlot[viewAway]}
               playerMap={playerMap}
               playerPoints={playerPoints}
-              isMe={false}
+              isMe={viewAway === mySlot}
             />
           </div>
         </>
       )}
 
       {/* Points diagnostic */}
-      {myMatchup && Object.keys(playerPoints).length === 0 && (
+      {selectedMatchup && Object.keys(playerPoints).length === 0 && (
         <div style={{ padding: "10px 14px", background: "rgba(245,166,35,0.06)", border: "1px solid rgba(245,166,35,0.2)", borderRadius: "var(--radius)", marginBottom: 12, fontSize: 12, color: "var(--text-dim)" }}>
           ⏳ No scores yet for Week {week}. Points will appear once the host enters scores or the auto-sync runs during a live match.
         </div>
@@ -339,15 +347,20 @@ export function MatchupPage({ leagueCode }) {
             const hPts = league?.season?.teamPoints?.[String(week)]?.[m.home] || 0;
             const aPts = league?.season?.teamPoints?.[String(week)]?.[m.away] || 0;
             const isMyMatch = m.home === mySlot || m.away === mySlot;
+            const isSelected = selectedMatchup?.home === m.home && selectedMatchup?.away === m.away;
             const home = getTeamDisplay(m.home);
             const away = getTeamDisplay(m.away);
             return (
-              <div key={i} style={{
+              <div key={i} onClick={() => setSelectedMatchup(m)} style={{
                 padding: "12px 16px",
                 borderBottom: i < allMatchups.length - 1 ? "1px solid var(--border)" : "none",
                 display: "grid", gridTemplateColumns: "1fr auto 1fr",
                 gap: 12, alignItems: "center",
-                background: isMyMatch ? "rgba(245,166,35,0.04)" : "transparent",
+                cursor: "pointer",
+                background: isSelected ? "rgba(245,166,35,0.08)" : isMyMatch ? "rgba(245,166,35,0.04)" : "transparent",
+                outline: isSelected ? "1px solid rgba(245,166,35,0.3)" : "none",
+                borderRadius: isSelected ? "var(--radius-sm)" : 0,
+                transition: "background 0.1s",
               }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <span style={{ fontSize: 14 }}>{home.emoji}</span>

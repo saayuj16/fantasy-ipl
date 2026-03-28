@@ -4,7 +4,7 @@ import { auth, db } from "../firebase";
 import { players as allPlayers } from "../players";
 import { ref, onValue, get, set, update, runTransaction } from "firebase/database";
 
-const ROLE_LIMITS = { BAT: 5, BOWL: 5, ALR: 3, WK: 2 };
+const ROLE_LIMITS = { BAT: 7, BOWL: 7, ALR: 5, WK: 4 };
 const MAX_SQUAD = 15;
 const TEAM_SLOTS = [
   "Team 1","Team 2","Team 3","Team 4","Team 5","Team 6",
