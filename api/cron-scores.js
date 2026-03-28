@@ -255,19 +255,21 @@ function ist(dateStr, h = 19, m = 30) {
   const [y, mo, d] = dateStr.split("-").map(Number);
   return Date.UTC(y, mo - 1, d, h - 5, m - 30);
 }
+// Game-round-based weeks: week N starts when the first team plays their N-th match.
+// Mirrors src/services/iplSchedule.js FANTASY_WEEKS (12 weeks, rounds 12-14 → wk 12).
 const FANTASY_WEEKS = [
-  { week: 1,  start: ist("2026-03-28", 19, 30) },
-  { week: 2,  start: ist("2026-04-04", 15, 30) },
-  { week: 3,  start: ist("2026-04-11", 15, 30) },
-  { week: 4,  start: ist("2026-04-18", 19, 30) },
-  { week: 5,  start: ist("2026-04-25", 19, 30) },
-  { week: 6,  start: ist("2026-05-02", 19, 30) },
-  { week: 7,  start: ist("2026-05-09", 19, 30) },
-  { week: 8,  start: ist("2026-05-16", 19, 30) },
-  { week: 9,  start: ist("2026-05-23", 19, 30) },
-  { week: 10, start: ist("2026-05-30", 19, 30) },
-  { week: 11, start: ist("2026-06-06", 19, 30) },
-  { week: 12, start: ist("2026-06-13", 19, 30) },
+  { week: 1,  start: ist("2026-03-28", 19, 30) }, // M1:  RCB vs SRH
+  { week: 2,  start: ist("2026-04-02", 19, 30) }, // M6:  KKR vs SRH (game 2)
+  { week: 3,  start: ist("2026-04-05", 15, 30) }, // M10: SRH vs LSG (game 3)
+  { week: 4,  start: ist("2026-04-09", 19, 30) }, // M15: KKR vs LSG (game 4)
+  { week: 5,  start: ist("2026-04-13", 19, 30) }, // M21: SRH vs RR  (game 5)
+  { week: 6,  start: ist("2026-04-17", 19, 30) }, // M25: GT vs KKR  (KKR game 6)
+  { week: 7,  start: ist("2026-04-19", 15, 30) }, // M28: KKR vs RR  (KKR game 7)
+  { week: 8,  start: ist("2026-04-25", 19, 30) }, // M36: RR vs SRH  (game 8)
+  { week: 9,  start: ist("2026-04-28", 19, 30) }, // M40: PBKS vs RR (RR game 9)
+  { week: 10, start: ist("2026-05-01", 19, 30) }, // M43: RR vs DC   (RR game 10)
+  { week: 11, start: ist("2026-05-06", 19, 30) }, // M49: SRH vs PBKS (game 11)
+  { week: 12, start: ist("2026-05-11", 19, 30) }, // M55: PBKS vs DC (DC game 12+)
 ];
 function getCurrentWeek(now = Date.now()) {
   let w = 1;

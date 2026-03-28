@@ -1,12 +1,13 @@
 import React from "react";
+import { FANTASY_WEEKS } from "../services/iplSchedule";
 
-const weekLabel = (w) => {
-  if (w === 13) return "Semifinals";
-  if (w === 14) return "Grand Final";
-  return `Week ${w}`;
-};
+// Build a lookup from week number → label (e.g. "Wk 3 · 5 Apr – 10 Apr")
+const weekInfo = Object.fromEntries(FANTASY_WEEKS.map(w => [w.week, w.label]));
 
-export function WeekPicker({ week, setWeek, min = 1, max = 14 }) {
+const weekLabel = (w) => weekInfo[w] || `Week ${w}`;
+const weekShort = (w) => weekInfo[w] ? `Week ${w}` : `Week ${w}`;
+
+export function WeekPicker({ week, setWeek, min = 1, max = 12 }) {
   const weeks = [];
   for (let w = min; w <= max; w++) weeks.push(w);
 
@@ -20,7 +21,14 @@ export function WeekPicker({ week, setWeek, min = 1, max = 14 }) {
       >
         ←
       </button>
-      <div className="week-label">{weekLabel(week)}</div>
+      <div className="week-label" style={{ flexDirection: "column", alignItems: "center", gap: 1 }}>
+        <span>{weekShort(week)}</span>
+        {weekInfo[week] && (
+          <span style={{ fontSize: 10, color: "var(--text-dim)", fontWeight: 400 }}>
+            {weekInfo[week].replace(/^Wk \d+ · /, "")}
+          </span>
+        )}
+      </div>
       <button
         type="button"
         className="mini"

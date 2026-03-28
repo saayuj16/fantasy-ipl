@@ -103,9 +103,16 @@ export const IPL_2026_MATCHES = [
   { match: 70, date: "2026-05-24", home: "KKR",  away: "DC",   time: ist("2026-05-24", 19, 30), homeGame: 14, awayGame: 14 },
 ];
 
-// Compute fantasy week boundaries dynamically from match data.
-// Week N = game round N: starts when the first team plays their N-th IPL match.
-// A match belongs to week N if homeGame === N or awayGame === N.
+// Fantasy has exactly 12 scoring weeks for the league stage.
+// Weeks 1–11 each correspond to one game round.
+// Week 12 covers game rounds 12, 13 and 14 (the final sprint, May 11–24).
+export const LEAGUE_WEEK_COUNT = 12;
+
+// Maps a raw homeGame/awayGame number to a fantasy week (clamps rounds 12-14 → 12).
+export function gameRoundToFantasyWeek(gameRound) {
+  return Math.min(gameRound, LEAGUE_WEEK_COUNT);
+}
+
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const fmtIST = (utcMs) => {
   // Shift to IST (UTC+5:30) then read as UTC date parts
@@ -114,12 +121,12 @@ const fmtIST = (utcMs) => {
 };
 
 function computeFantasyWeeks() {
-  const roundNums = [...new Set(
-    IPL_2026_MATCHES.flatMap(m => [m.homeGame, m.awayGame])
-  )].sort((a, b) => a - b);
-
-  return roundNums.map(n => {
-    const roundMatches = IPL_2026_MATCHES.filter(m => m.homeGame === n || m.awayGame === n);
+  return Array.from({ length: LEAGUE_WEEK_COUNT }, (_, i) => {
+    const n = i + 1;
+    // Week 12 collects all remaining rounds (12, 13, 14)
+    const roundMatches = n < LEAGUE_WEEK_COUNT
+      ? IPL_2026_MATCHES.filter(m => m.homeGame === n || m.awayGame === n)
+      : IPL_2026_MATCHES.filter(m => m.homeGame >= n || m.awayGame >= n);
     const startTime = Math.min(...roundMatches.map(m => m.time));
     const endTime   = Math.max(...roundMatches.map(m => m.time));
     const s = fmtIST(startTime);
@@ -142,9 +149,15 @@ export function getCurrentFantasyWeek(now = Date.now()) {
   return current;
 }
 
-// Get all IPL matches in a given game-round week.
-// A match belongs to week N if either team is playing their N-th game.
+// Get all IPL matches in a given fantasy week.
+// Week 12 includes all matches from game rounds 12–14.
 export function getMatchesForWeek(weekNum) {
+  if (weekNum >= LEAGUE_WEEK_COUNT) {
+    return IPL_2026_MATCHES.filter(m =>
+      gameRoundToFantasyWeek(m.homeGame) === LEAGUE_WEEK_COUNT ||
+      gameRoundToFantasyWeek(m.awayGame) === LEAGUE_WEEK_COUNT
+    );
+  }
   return IPL_2026_MATCHES.filter(m => m.homeGame === weekNum || m.awayGame === weekNum);
 }
 

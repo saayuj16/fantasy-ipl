@@ -6,7 +6,7 @@ import { auth, db } from "../firebase";
 import { ref, onValue, get, update } from "firebase/database";
 import { calcPlayerPoints } from "../services/scoring";
 import { LiveScorePoller, matchPlayerName } from "../services/liveScores";
-import { IPL_2026_MATCHES } from "../services/iplSchedule";
+import { IPL_2026_MATCHES, gameRoundToFantasyWeek } from "../services/iplSchedule";
 
 const DEFAULT_RULES = {
   batting: {
@@ -122,7 +122,7 @@ export function ScoreEntryPage({ leagueCode }) {
     if (!leagueCode) return;
     const code = leagueCode.toUpperCase();
     if (iplFixture) {
-      const weeks = [...new Set([iplFixture.homeGame, iplFixture.awayGame])];
+      const weeks = [...new Set([gameRoundToFantasyWeek(iplFixture.homeGame), gameRoundToFantasyWeek(iplFixture.awayGame)])];
       Promise.all(weeks.map(w => get(ref(db, `leagues/${code}/season/stats/${w}`)))).then(snaps => {
         const merged = {};
         snaps.forEach(snap => { if (snap.exists()) Object.assign(merged, snap.val()); });
@@ -187,8 +187,8 @@ export function ScoreEntryPage({ leagueCode }) {
     const getTargetWeek = (pid) => {
       if (!iplFixture) return week;
       const iplTeam = playerIplTeam[String(pid)] || "";
-      if (iplTeam === iplFixture.home) return iplFixture.homeGame;
-      if (iplTeam === iplFixture.away) return iplFixture.awayGame;
+      if (iplTeam === iplFixture.home) return gameRoundToFantasyWeek(iplFixture.homeGame);
+      if (iplTeam === iplFixture.away) return gameRoundToFantasyWeek(iplFixture.awayGame);
       return week; // fallback
     };
 
@@ -431,12 +431,12 @@ export function ScoreEntryPage({ leagueCode }) {
               )}
               {iplFixture && (
                 <div style={{ fontSize: 12, color: "var(--text-dim)", padding: "4px 10px", background: "rgba(245,166,35,0.08)", border: "1px solid rgba(245,166,35,0.2)", borderRadius: "var(--radius-sm)" }}>
-                  {iplFixture.home} players → <strong style={{ color: "var(--gold)" }}>Week {iplFixture.homeGame}</strong>
-                  {iplFixture.homeGame !== iplFixture.awayGame && (
-                    <> · {iplFixture.away} players → <strong style={{ color: "var(--gold)" }}>Week {iplFixture.awayGame}</strong></>
+                  {iplFixture.home} players → <strong style={{ color: "var(--gold)" }}>Week {gameRoundToFantasyWeek(iplFixture.homeGame)}</strong>
+                  {gameRoundToFantasyWeek(iplFixture.homeGame) !== gameRoundToFantasyWeek(iplFixture.awayGame) && (
+                    <> · {iplFixture.away} players → <strong style={{ color: "var(--gold)" }}>Week {gameRoundToFantasyWeek(iplFixture.awayGame)}</strong></>
                   )}
-                  {iplFixture.homeGame === iplFixture.awayGame && (
-                    <> · {iplFixture.away} players → <strong style={{ color: "var(--gold)" }}>Week {iplFixture.awayGame}</strong></>
+                  {gameRoundToFantasyWeek(iplFixture.homeGame) === gameRoundToFantasyWeek(iplFixture.awayGame) && (
+                    <> · {iplFixture.away} players → <strong style={{ color: "var(--gold)" }}>Week {gameRoundToFantasyWeek(iplFixture.awayGame)}</strong></>
                   )}
                 </div>
               )}

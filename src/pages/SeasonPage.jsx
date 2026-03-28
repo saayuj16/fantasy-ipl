@@ -98,7 +98,7 @@ export function SeasonPage({ leagueCode }) {
               </span>
             </div>
           </div>
-          <WeekPicker week={week} setWeek={setWeek} min={1} max={14} />
+          <WeekPicker week={week} setWeek={setWeek} min={1} max={12} />
         </div>
 
         {/* Host: set week from IPL 2026 schedule */}
@@ -111,15 +111,18 @@ export function SeasonPage({ leagueCode }) {
               </button>
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              {FANTASY_WEEKS.slice(0, 6).map(w => (
+              {FANTASY_WEEKS.map(w => (
                 <button key={w.week} className="mini" onClick={() => setWeekFromIPL(w.week)}
-                  style={{ fontSize: 10 }}>
+                  style={{ fontSize: 10, outline: w.week === currentIPLWeek ? "1.5px solid var(--gold)" : undefined }}>
                   {w.label}
                 </button>
               ))}
             </div>
+            <div style={{ marginTop: 6, fontSize: 11, color: "var(--text-muted)" }}>
+              ℹ Weeks overlap — a week starts when the first team plays their N-th match.
+            </div>
             {savedWeekStart && (
-              <div style={{ marginTop: 6, fontSize: 11, color: "var(--text-dim)" }}>
+              <div style={{ marginTop: 4, fontSize: 11, color: "var(--text-dim)" }}>
                 Current lock time: {new Date(savedWeekStart).toLocaleString()}
               </div>
             )}
