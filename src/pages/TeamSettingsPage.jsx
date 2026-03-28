@@ -58,7 +58,10 @@ export function TeamSettingsPage({ leagueCode }) {
     setTeamAbbr(myCustom?.abbr   || (mySlot ? mySlot.replace("Team ", "T") : ""));
     setTeamImg(myCustom?.imgUrl  || "");
     setPreviewUrl(null);
-  }, [myCustom, mySlot]);
+    // Intentionally exclude myCustom: re-initializing on every Firebase update
+    // would wipe a pending upload that hasn't been saved yet.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mySlot]);
 
   // Handle file selection — show local preview immediately
   const handleFileChange = async (e) => {
