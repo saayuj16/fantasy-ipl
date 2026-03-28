@@ -145,7 +145,12 @@ async function getLiveIPLMatches() {
       const name = series?.seriesAdWrapper?.seriesName || "";
       if (!name.toLowerCase().includes("ipl") && !name.toLowerCase().includes("indian premier")) continue;
       for (const m of series?.seriesAdWrapper?.matches || []) {
-        matches.push({ matchId: m.matchInfo?.matchId, info: m.matchInfo });
+        const info = m.matchInfo;
+        matches.push({
+          matchId: info?.matchId,
+          team1:   info?.team1?.teamSName || info?.team1?.teamName || "",
+          team2:   info?.team2?.teamSName || info?.team2?.teamName || "",
+        });
       }
     }
   }
@@ -250,7 +255,6 @@ function matchPlayerName(apiName, players) {
 
 // ── Determine current fantasy week ────────────────────────────
 // Matches src/services/iplSchedule.js week boundaries
-const IST_OFFSET_MS = 5.5 * 3600 * 1000;
 function ist(dateStr, h = 19, m = 30) {
   const [y, mo, d] = dateStr.split("-").map(Number);
   return Date.UTC(y, mo - 1, d, h - 5, m - 30);
@@ -280,8 +284,96 @@ function getCurrentWeek(now = Date.now()) {
   return w;
 }
 
+// ── IPL 2026 schedule: per-team week routing ──────────────────
+// Each entry: which fantasy week each team's stats belong to for that fixture.
+// homeWeek/awayWeek = min(homeGame/awayGame, 12) to cap at week 12.
+const LEAGUE_WEEK_COUNT = 12;
+const IPL_SCHEDULE = [
+  { home:"RCB",  away:"SRH",  homeGame:1,  awayGame:1  },
+  { home:"MI",   away:"KKR",  homeGame:1,  awayGame:1  },
+  { home:"RR",   away:"CSK",  homeGame:1,  awayGame:1  },
+  { home:"PBKS", away:"GT",   homeGame:1,  awayGame:1  },
+  { home:"LSG",  away:"DC",   homeGame:1,  awayGame:1  },
+  { home:"KKR",  away:"SRH",  homeGame:2,  awayGame:2  },
+  { home:"CSK",  away:"PBKS", homeGame:2,  awayGame:2  },
+  { home:"DC",   away:"MI",   homeGame:2,  awayGame:2  },
+  { home:"GT",   away:"RR",   homeGame:2,  awayGame:2  },
+  { home:"SRH",  away:"LSG",  homeGame:3,  awayGame:2  },
+  { home:"RCB",  away:"CSK",  homeGame:2,  awayGame:3  },
+  { home:"KKR",  away:"PBKS", homeGame:3,  awayGame:3  },
+  { home:"RR",   away:"MI",   homeGame:3,  awayGame:3  },
+  { home:"DC",   away:"GT",   homeGame:3,  awayGame:3  },
+  { home:"KKR",  away:"LSG",  homeGame:4,  awayGame:3  },
+  { home:"RR",   away:"RCB",  homeGame:4,  awayGame:3  },
+  { home:"PBKS", away:"SRH",  homeGame:4,  awayGame:4  },
+  { home:"CSK",  away:"DC",   homeGame:4,  awayGame:4  },
+  { home:"LSG",  away:"GT",   homeGame:4,  awayGame:4  },
+  { home:"MI",   away:"RCB",  homeGame:4,  awayGame:4  },
+  { home:"SRH",  away:"RR",   homeGame:5,  awayGame:5  },
+  { home:"CSK",  away:"KKR",  homeGame:5,  awayGame:5  },
+  { home:"RCB",  away:"LSG",  homeGame:5,  awayGame:5  },
+  { home:"MI",   away:"PBKS", homeGame:5,  awayGame:5  },
+  { home:"GT",   away:"KKR",  homeGame:5,  awayGame:6  },
+  { home:"RCB",  away:"DC",   homeGame:6,  awayGame:5  },
+  { home:"SRH",  away:"CSK",  homeGame:6,  awayGame:6  },
+  { home:"KKR",  away:"RR",   homeGame:7,  awayGame:6  },
+  { home:"PBKS", away:"LSG",  homeGame:6,  awayGame:6  },
+  { home:"GT",   away:"MI",   homeGame:6,  awayGame:6  },
+  { home:"SRH",  away:"DC",   homeGame:7,  awayGame:6  },
+  { home:"LSG",  away:"RR",   homeGame:7,  awayGame:7  },
+  { home:"MI",   away:"CSK",  homeGame:7,  awayGame:7  },
+  { home:"RCB",  away:"GT",   homeGame:7,  awayGame:7  },
+  { home:"DC",   away:"PBKS", homeGame:7,  awayGame:7  },
+  { home:"RR",   away:"SRH",  homeGame:8,  awayGame:8  },
+  { home:"GT",   away:"CSK",  homeGame:8,  awayGame:8  },
+  { home:"LSG",  away:"KKR",  homeGame:8,  awayGame:8  },
+  { home:"DC",   away:"RCB",  homeGame:8,  awayGame:8  },
+  { home:"PBKS", away:"RR",   homeGame:8,  awayGame:9  },
+  { home:"MI",   away:"SRH",  homeGame:8,  awayGame:9  },
+  { home:"GT",   away:"RCB",  homeGame:9,  awayGame:9  },
+  { home:"RR",   away:"DC",   homeGame:10, awayGame:9  },
+  { home:"CSK",  away:"MI",   homeGame:9,  awayGame:9  },
+  { home:"SRH",  away:"KKR",  homeGame:10, awayGame:9  },
+  { home:"GT",   away:"PBKS", homeGame:10, awayGame:9  },
+  { home:"MI",   away:"LSG",  homeGame:10, awayGame:9  },
+  { home:"DC",   away:"CSK",  homeGame:10, awayGame:10 },
+  { home:"SRH",  away:"PBKS", homeGame:11, awayGame:10 },
+  { home:"LSG",  away:"RCB",  homeGame:10, awayGame:10 },
+  { home:"DC",   away:"KKR",  homeGame:11, awayGame:10 },
+  { home:"RR",   away:"GT",   homeGame:11, awayGame:11 },
+  { home:"CSK",  away:"LSG",  homeGame:11, awayGame:11 },
+  { home:"RCB",  away:"MI",   homeGame:11, awayGame:11 },
+  { home:"PBKS", away:"DC",   homeGame:11, awayGame:12 },
+  { home:"GT",   away:"SRH",  homeGame:12, awayGame:12 },
+  { home:"RCB",  away:"KKR",  homeGame:12, awayGame:11 },
+  { home:"PBKS", away:"MI",   homeGame:12, awayGame:12 },
+  { home:"LSG",  away:"CSK",  homeGame:12, awayGame:12 },
+  { home:"KKR",  away:"GT",   homeGame:12, awayGame:13 },
+  { home:"PBKS", away:"RCB",  homeGame:13, awayGame:13 },
+  { home:"DC",   away:"RR",   homeGame:13, awayGame:12 },
+  { home:"CSK",  away:"SRH",  homeGame:13, awayGame:13 },
+  { home:"RR",   away:"LSG",  homeGame:13, awayGame:13 },
+  { home:"KKR",  away:"MI",   homeGame:13, awayGame:13 },
+  { home:"CSK",  away:"GT",   homeGame:14, awayGame:14 },
+  { home:"SRH",  away:"RCB",  homeGame:14, awayGame:14 },
+  { home:"LSG",  away:"PBKS", homeGame:14, awayGame:14 },
+  { home:"MI",   away:"RR",   homeGame:14, awayGame:14 },
+  { home:"KKR",  away:"DC",   homeGame:14, awayGame:14 },
+];
+
+// Look up a fixture by team codes (try both home/away orderings).
+function findFixture(t1, t2) {
+  if (!t1 || !t2) return null;
+  const s1 = t1.toUpperCase().trim();
+  const s2 = t2.toUpperCase().trim();
+  return IPL_SCHEDULE.find(f =>
+    (f.home === s1 && f.away === s2) || (f.home === s2 && f.away === s1)
+  ) || null;
+}
+
 // ── Core processing for one league ────────────────────────────
-async function processLeague(db, leagueCode, apiStats) {
+// matchesData: [{ stats: {apiName→stat}, homeTeam, awayTeam, homeWeek, awayWeek }, ...]
+async function processLeague(db, leagueCode, matchesData) {
   const code = leagueCode.toUpperCase();
 
   // Read league + room
@@ -294,73 +386,98 @@ async function processLeague(db, leagueCode, apiStats) {
   const room   = roomSnap.val();
   if (league.phase !== "season") return; // skip leagues still drafting
 
-  const week      = getCurrentWeek();
-  const playerMap = room.players || {};
+  const playerMap  = room.players || {};
   const allPlayers = Object.values(playerMap);
 
-  // Build stats object keyed by player id
-  const playerStats = {};
-  for (const [apiName, stat] of Object.entries(apiStats)) {
-    const player = matchPlayerName(apiName, allPlayers);
-    if (!player) continue;
-    playerStats[String(player.id)] = stat;
-  }
-
-  // Compute per-player fantasy points
-  const playerPoints = {};
-  for (const [pid, stat] of Object.entries(playerStats)) {
-    playerPoints[pid] = calcPlayerPoints(stat);
-  }
-
-  // Read lineups for this week
-  const lineupsSnap = await db.ref(`leagues/${code}/season/lineups/${week}`).once("value");
-  const lineups = lineupsSnap.val() || {};
-
-  // Compute team totals
-  const teamTotals = {};
-  for (const [teamName, lineup] of Object.entries(lineups)) {
-    const starters  = (lineup?.starters || []).map(String);
-    const captainId = lineup?.captainId ? String(lineup.captainId) : null;
-    const vcId      = lineup?.vcId      ? String(lineup.vcId)      : null;
-    let total = 0;
-    for (const pid of starters) {
-      const base = playerPoints[pid] || 0;
-      const mult = pid === captainId ? 2 : pid === vcId ? 1.5 : 1;
-      total += base * mult;
+  // Route each player's stats to their correct fantasy week based on their IPL team.
+  // Falls back to getCurrentWeek() if the player's team isn't matched.
+  const newStatsByWeek = {}; // week → { pid: stat }
+  for (const matchData of matchesData) {
+    for (const [apiName, stat] of Object.entries(matchData.stats)) {
+      const player = matchPlayerName(apiName, allPlayers);
+      if (!player) continue;
+      const pid = String(player.id);
+      let week;
+      if (player.team === matchData.homeTeam)      week = matchData.homeWeek;
+      else if (player.team === matchData.awayTeam) week = matchData.awayWeek;
+      else                                          week = getCurrentWeek();
+      if (!newStatsByWeek[week]) newStatsByWeek[week] = {};
+      newStatsByWeek[week][pid] = stat;
     }
-    teamTotals[teamName] = Math.round(total);
   }
 
-  // Read schedule to update matchup scores
-  const schedSnap = await db.ref(`leagues/${code}/season/schedule/${week}`).once("value");
-  const schedWeek = schedSnap.val();
-  const updates = {
-    [`leagues/${code}/season/stats/${week}`]:        playerStats,
-    [`leagues/${code}/season/playerPoints/${week}`]: playerPoints,
-    [`leagues/${code}/season/teamPoints/${week}`]:   teamTotals,
-    [`leagues/${code}/season/lastAutoUpdate`]:        Date.now(),
-    [`leagues/${code}/season/week`]:                  week,
-  };
+  if (Object.keys(newStatsByWeek).length === 0) return;
 
-  if (schedWeek?.matchups) {
-    updates[`leagues/${code}/season/schedule/${week}/matchups`] = schedWeek.matchups.map(m => ({
-      ...m,
-      homePoints: teamTotals[m.home] ?? m.homePoints ?? null,
-      awayPoints: teamTotals[m.away] ?? m.awayPoints ?? null,
-    }));
+  const currentWeek = getCurrentWeek();
+  const updates = {
+    [`leagues/${code}/season/lastAutoUpdate`]: Date.now(),
+    [`leagues/${code}/season/week`]:           currentWeek,
+  };
+  let totalPlayersScored = 0;
+
+  for (const [weekStr, newStats] of Object.entries(newStatsByWeek)) {
+    const week = Number(weekStr);
+
+    // Merge with existing stats so previous matches in the same week aren't wiped.
+    const existingSnap = await db.ref(`leagues/${code}/season/stats/${week}`).once("value");
+    const mergedStats  = { ...(existingSnap.val() || {}), ...newStats };
+
+    // Recompute points for every player in the merged set.
+    const mergedPoints = {};
+    for (const [pid, stat] of Object.entries(mergedStats)) {
+      mergedPoints[pid] = calcPlayerPoints(stat);
+    }
+
+    // Recompute team totals from merged points + this week's lineups.
+    const lineupsSnap = await db.ref(`leagues/${code}/season/lineups/${week}`).once("value");
+    const lineups     = lineupsSnap.val() || {};
+    const teamTotals  = {};
+    for (const [teamName, lineup] of Object.entries(lineups)) {
+      const starters  = (lineup?.starters || []).map(String);
+      const captainId = lineup?.captainId ? String(lineup.captainId) : null;
+      const vcId      = lineup?.vcId      ? String(lineup.vcId)      : null;
+      let total = 0;
+      for (const pid of starters) {
+        const base = mergedPoints[pid] || 0;
+        const mult = pid === captainId ? 2 : pid === vcId ? 1.5 : 1;
+        total += base * mult;
+      }
+      teamTotals[teamName] = Math.round(total);
+    }
+
+    updates[`leagues/${code}/season/stats/${week}`]        = mergedStats;
+    updates[`leagues/${code}/season/playerPoints/${week}`] = mergedPoints;
+    updates[`leagues/${code}/season/teamPoints/${week}`]   = teamTotals;
+
+    // Update matchup scores for this week.
+    const schedSnap = await db.ref(`leagues/${code}/season/schedule/${week}`).once("value");
+    const schedWeek = schedSnap.val();
+    if (schedWeek?.matchups) {
+      updates[`leagues/${code}/season/schedule/${week}/matchups`] = schedWeek.matchups.map(m => ({
+        ...m,
+        homePoints: teamTotals[m.home] ?? m.homePoints ?? null,
+        awayPoints: teamTotals[m.away] ?? m.awayPoints ?? null,
+      }));
+    }
+
+    totalPlayersScored += Object.keys(newStats).length;
   }
 
   await db.ref().update(updates);
 
-  // Log activity
+  const weeks = Object.keys(newStatsByWeek).join(", ");
   const actRef = db.ref(`leagues/${code}/activity`).push();
   await actRef.set({
     type: "score",
-    text: `Auto-scores updated for Week ${week} · ${Object.keys(playerPoints).length} players scored`,
+    text: `Auto-scores updated for Week(s) ${weeks} · ${totalPlayersScored} players scored`,
     at: Date.now(),
   });
 
-  return { leagueCode: code, week, playersScored: Object.keys(playerPoints).length, teamTotals };
+  return {
+    leagueCode: code,
+    weeks: Object.keys(newStatsByWeek).map(Number),
+    playersScored: totalPlayersScored,
+  };
 }
 
 // ── Main handler ──────────────────────────────────────────────
@@ -387,14 +504,33 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true, message: "No live IPL matches", log });
     }
 
-    // 2. Fetch and merge scorecards from all live matches
-    const mergedApiStats = {};
+    // 2. Fetch scorecards; determine per-team fantasy week for each match.
+    const matchesData = [];
     for (const match of liveMatches) {
       try {
-        const sc = await getScorecard(match.matchId);
+        const sc     = await getScorecard(match.matchId);
         const parsed = parseScorecardStats(sc);
-        Object.assign(mergedApiStats, parsed);
-        log.push(`Parsed match ${match.matchId}: ${Object.keys(parsed).length} players`);
+        const fixture = findFixture(match.team1, match.team2);
+        // Determine which team code is home vs away from the fixture lookup.
+        let homeTeam, awayTeam, homeWeek, awayWeek;
+        if (fixture) {
+          // fixture.home/away are the canonical codes; figure out which Cricbuzz
+          // team maps to which by checking which code the fixture uses.
+          const s1 = match.team1.toUpperCase().trim();
+          homeTeam = fixture.home;
+          awayTeam = fixture.away;
+          // If Cricbuzz listed them reversed, flip so homeTeam matches fixture.
+          if (s1 === fixture.away) { homeTeam = fixture.away; awayTeam = fixture.home; }
+          homeWeek = Math.min(fixture.homeGame, LEAGUE_WEEK_COUNT);
+          awayWeek = Math.min(fixture.awayGame, LEAGUE_WEEK_COUNT);
+        } else {
+          // Unknown fixture: fall back to current week for both teams.
+          homeTeam = match.team1.toUpperCase().trim();
+          awayTeam = match.team2.toUpperCase().trim();
+          homeWeek = awayWeek = getCurrentWeek();
+        }
+        matchesData.push({ stats: parsed, homeTeam, awayTeam, homeWeek, awayWeek });
+        log.push(`Parsed match ${match.matchId} (${homeTeam} wk${homeWeek} vs ${awayTeam} wk${awayWeek}): ${Object.keys(parsed).length} players`);
       } catch (e) {
         log.push(`Skipped match ${match.matchId}: ${e.message}`);
       }
@@ -410,7 +546,7 @@ module.exports = async function handler(req, res) {
     const results = [];
     for (const code of activeCodes) {
       try {
-        const result = await processLeague(db, code, mergedApiStats);
+        const result = await processLeague(db, code, matchesData);
         if (result) results.push(result);
       } catch (e) {
         log.push(`League ${code} failed: ${e.message}`);
