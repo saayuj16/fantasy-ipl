@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useState, useCallback, useRef } from "react"
 import { auth, db } from "../firebase";
 import { ref, onValue, get, update } from "firebase/database";
 import { IPL_TEAMS } from "../players";
+import { FANTASY_WEEKS } from "../services/iplSchedule";
 
 function useNow(intervalMs = 30000) {
   const [now, setNow] = useState(Date.now());
@@ -231,7 +232,7 @@ function SlotDropdown({ slotDef, current, eligibleBench, onAssign }) {
 export function LineupPage({ leagueCode }) {
   const user = auth.currentUser;
   const uid  = user?.uid;
-  const now  = useNow(15000); // refresh every 15s for lock countdown
+  const now  = useNow(10000); // refresh every 10s for countdown accuracy
 
   const [league,     setLeague]     = useState(null);
   const [room,       setRoom]       = useState(null);
@@ -246,9 +247,38 @@ export function LineupPage({ leagueCode }) {
 
   const weekStartTime = league?.season?.weekStartTime ?? null;
   const isLocked      = weekStartTime ? now >= weekStartTime : false;
-  const lockMinsLeft  = weekStartTime && !isLocked
-    ? Math.ceil((weekStartTime - now) / 60000)
+
+  // Deadline countdown values
+  const msLeft = weekStartTime && !isLocked ? Math.max(0, weekStartTime - now) : null;
+  const hoursLeft = msLeft !== null ? msLeft / 3600000 : null;
+
+  // Find window open time (previous week's start from FANTASY_WEEKS)
+  const currentWeekInfo = FANTASY_WEEKS.find(w => w.startTime === weekStartTime);
+  const prevWeekInfo    = currentWeekInfo
+    ? FANTASY_WEEKS.find(w => w.week === currentWeekInfo.week - 1)
     : null;
+  const windowOpenTime = prevWeekInfo?.startTime ?? (weekStartTime ? weekStartTime - 7 * 86400000 : null);
+  const windowDuration = weekStartTime && windowOpenTime ? weekStartTime - windowOpenTime : null;
+  const elapsed        = windowOpenTime ? Math.max(0, now - windowOpenTime) : null;
+  const progressPct    = windowDuration && elapsed !== null
+    ? Math.min(100, Math.round((elapsed / windowDuration) * 100))
+    : null;
+
+  const deadlineColor  = !weekStartTime ? "var(--text-dim)"
+    : isLocked             ? "var(--red)"
+    : hoursLeft < 2        ? "var(--red)"
+    : hoursLeft < 24       ? "var(--gold)"
+    : "var(--green)";
+
+  const formatTimeLeft = () => {
+    if (!msLeft) return null;
+    const d = Math.floor(msLeft / 86400000);
+    const h = Math.floor((msLeft % 86400000) / 3600000);
+    const m = Math.ceil((msLeft % 3600000) / 60000);
+    if (d >= 1) return `${d}d ${h}h remaining`;
+    if (h >= 1) return `${h}h ${m}m remaining`;
+    return `${m}m remaining`;
+  };
 
   useEffect(() => {
     if (!leagueCode) return;
@@ -495,19 +525,81 @@ export function LineupPage({ leagueCode }) {
 
   return (
     <div>
-      {/* Lock / warning banners */}
-      {isLocked && (
-        <div style={{ background: "rgba(248,113,113,0.1)", border: "1px solid rgba(248,113,113,0.3)", borderRadius: "var(--radius)", padding: "10px 16px", marginBottom: 12, display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
-          <span>🔒</span>
-          <strong style={{ color: "var(--red)" }}>Lineup Locked</strong>
-          <span style={{ color: "var(--text-dim)" }}>The week has started — no more changes.</span>
+      {/* Deadline card — always visible */}
+      <div className="lineup-deadline-card" style={{
+        borderColor: isLocked ? "rgba(248,113,113,0.35)"
+          : hoursLeft !== null && hoursLeft < 2 ? "rgba(248,113,113,0.35)"
+          : hoursLeft !== null && hoursLeft < 24 ? "rgba(245,166,35,0.35)"
+          : "var(--border)",
+      }}>
+        <div className="lineup-deadline-top">
+          <div className="lineup-deadline-left">
+            <span className="lineup-deadline-icon">
+              {isLocked ? "🔒" : hoursLeft !== null && hoursLeft < 2 ? "⚠️" : "📅"}
+            </span>
+            <div>
+              <div className="lineup-deadline-label">
+                {isLocked ? "Lineup Locked" : "Lineup Deadline"}
+              </div>
+              {weekStartTime ? (
+                <div className="lineup-deadline-date">
+                  {new Date(weekStartTime).toLocaleDateString("en-GB", {
+                    weekday: "short", day: "numeric", month: "short",
+                    hour: "2-digit", minute: "2-digit",
+                  })}
+                  {currentWeekInfo && (
+                    <span style={{ marginLeft: 8, color: "var(--text-muted)", fontSize: 11 }}>
+                      · {currentWeekInfo.label}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <div className="lineup-deadline-date" style={{ color: "var(--text-muted)" }}>
+                  No deadline set — host hasn't synced yet
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="lineup-deadline-right">
+            {isLocked ? (
+              <span style={{ color: "var(--red)", fontWeight: 700, fontSize: 13 }}>
+                Week in progress
+              </span>
+            ) : formatTimeLeft() ? (
+              <div style={{ textAlign: "right" }}>
+                <div className="lineup-countdown" style={{ color: deadlineColor }}>
+                  {formatTimeLeft()}
+                </div>
+                {hoursLeft < 2 && (
+                  <div style={{ fontSize: 11, color: "var(--red)", marginTop: 2 }}>
+                    Save your lineup now!
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
         </div>
-      )}
-      {!isLocked && lockMinsLeft !== null && lockMinsLeft <= 60 && (
-        <div style={{ background: "rgba(245,166,35,0.08)", border: "1px solid rgba(245,166,35,0.25)", borderRadius: "var(--radius)", padding: "10px 16px", marginBottom: 12, fontSize: 13, color: "var(--gold)" }}>
-          ⏱ Locks in {lockMinsLeft < 60 ? `${lockMinsLeft}m` : `${Math.ceil(lockMinsLeft/60)}h`} — save before it's too late!
-        </div>
-      )}
+        {/* Progress bar */}
+        {progressPct !== null && (
+          <div className="lineup-deadline-progress-wrap">
+            <div className="lineup-deadline-progress-bar">
+              <div className="lineup-deadline-progress-fill" style={{
+                width: `${progressPct}%`,
+                background: progressPct > 85 ? "var(--red)"
+                  : progressPct > 60 ? "var(--gold)"
+                  : "var(--green)",
+              }} />
+            </div>
+            <div className="lineup-deadline-progress-labels">
+              <span>Window open</span>
+              <span style={{ color: deadlineColor, fontWeight: 600 }}>
+                {isLocked ? "Locked" : `${progressPct}% elapsed`}
+              </span>
+              <span>Deadline</span>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* ESPN-style action bar */}
       <div className="action-bar">

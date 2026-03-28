@@ -39,6 +39,13 @@ function randomLeagueCode() {
 }
 function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
 
+const FEATURES = [
+  { icon: "⚡", title: "Live Scoring",      desc: "Auto-synced IPL match scores power your fantasy points in real time." },
+  { icon: "🎯", title: "Weekly Lineups",    desc: "Pick your 11 each week. Captain earns 2× — choose wisely." },
+  { icon: "🔄", title: "Snake Draft",       desc: "Real-time draft room with pick timers and live team tracking." },
+  { icon: "📊", title: "Full Season Stats", desc: "Standings, trades, waivers, and playoffs — one complete platform." },
+];
+
 // ── Auth screen ─────────────────────────────────────────────────
 function AuthScreen() {
   const [showEmail,    setShowEmail]    = useState(false);
@@ -67,58 +74,111 @@ function AuthScreen() {
   };
 
   return (
-    <div className="auth-screen">
-      <div className="auth-card">
-        <div className="auth-logo">
-          <h1>🏏 Fantasy IPL</h1>
-          <p>Sign in to create or join a league</p>
+    <div className="landing-page">
+      {/* Top bar */}
+      <div className="landing-topbar">
+        <div className="landing-brand">
+          <span className="landing-brand-icon">🏏</span>
+          <span>Fantasy IPL</span>
+        </div>
+        <span className="landing-season-badge">IPL 2026</span>
+      </div>
+
+      <div className="landing-body">
+        {/* Hero left */}
+        <div className="landing-hero">
+          <div className="landing-eyebrow">Fantasy Cricket · IPL 2026</div>
+          <h1 className="landing-headline">
+            Your league.<br />Your picks.<br />
+            <span className="landing-headline-accent">Your glory.</span>
+          </h1>
+          <p className="landing-subheadline">
+            A full-featured fantasy cricket platform built for friends — live scoring,
+            weekly lineups, snake drafts, trades, waivers, and playoffs.
+          </p>
+
+          <div className="landing-features">
+            {FEATURES.map(f => (
+              <div key={f.title} className="landing-feature">
+                <span className="landing-feature-icon">{f.icon}</span>
+                <div>
+                  <div className="landing-feature-title">{f.title}</div>
+                  <div className="landing-feature-desc">{f.desc}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="landing-stat-row">
+            <div className="landing-stat"><span>70</span>IPL matches</div>
+            <div className="landing-stat-div" />
+            <div className="landing-stat"><span>12</span>Fantasy weeks</div>
+            <div className="landing-stat-div" />
+            <div className="landing-stat"><span>Real-time</span>Live scoring</div>
+          </div>
         </div>
 
-        <button className="google-btn" onClick={loginWithGoogle} type="button">
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-            <path d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z" fill="#4285F4"/>
-            <path d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z" fill="#34A853"/>
-            <path d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z" fill="#FBBC05"/>
-            <path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z" fill="#EA4335"/>
-          </svg>
-          Continue with Google
-        </button>
-
-        {!showEmail ? (
-          <button style={{ width: "100%", marginTop: 10 }} onClick={() => setShowEmail(true)} type="button">
-            Continue with Email
-          </button>
-        ) : (
-          <div style={{ marginTop: 16 }}>
-            <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-              {["login", "signup"].map(m => (
-                <button key={m} className={authMode === m ? "primary" : ""} onClick={() => setAuthMode(m)} style={{ flex: 1 }} type="button">
-                  {m === "login" ? "Login" : "Sign Up"}
-                </button>
-              ))}
+        {/* Auth card right */}
+        <div className="landing-auth-wrap">
+          <div className="landing-auth-card">
+            <div className="landing-auth-header">
+              <div className="landing-auth-title">Get Started</div>
+              <div className="landing-auth-sub">Create or join a fantasy league</div>
             </div>
-            {authMode === "signup" && (
-              <>
-                <label className="label" style={{ display: "block", marginBottom: 6 }}>Display Name</label>
-                <input className="search-box" value={profileName} onChange={e => setProfileName(e.target.value)} style={{ marginBottom: 12 }} />
-              </>
-            )}
-            <label className="label" style={{ display: "block", marginBottom: 6 }}>Email</label>
-            <input className="search-box" value={email} onChange={e => setEmail(e.target.value)} style={{ marginBottom: 12 }} />
-            <label className="label" style={{ display: "block", marginBottom: 6 }}>Password</label>
-            <input className="search-box" type="password" value={password} onChange={e => setPassword(e.target.value)} style={{ marginBottom: 14 }} />
-            <button className="primary" style={{ width: "100%" }} onClick={authMode === "signup" ? createAccount : login} type="button">
-              {authMode === "signup" ? "Create Account" : "Login"}
-            </button>
-            <button className="mini" style={{ marginTop: 10, width: "100%" }} onClick={() => setShowEmail(false)} type="button">
-              ← Back
-            </button>
-          </div>
-        )}
 
-        {authStatus && (
-          <div style={{ marginTop: 12, fontSize: 13, color: "var(--red)", textAlign: "center" }}>{authStatus}</div>
-        )}
+            <button className="google-btn" onClick={loginWithGoogle} type="button">
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                <path d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z" fill="#4285F4"/>
+                <path d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z" fill="#34A853"/>
+                <path d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z" fill="#FBBC05"/>
+                <path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z" fill="#EA4335"/>
+              </svg>
+              Continue with Google
+            </button>
+
+            <div className="landing-or"><span>or</span></div>
+
+            {!showEmail ? (
+              <button style={{ width: "100%" }} onClick={() => setShowEmail(true)} type="button">
+                Continue with Email
+              </button>
+            ) : (
+              <div>
+                <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+                  {["login", "signup"].map(m => (
+                    <button key={m} className={authMode === m ? "primary" : ""} onClick={() => setAuthMode(m)} style={{ flex: 1 }} type="button">
+                      {m === "login" ? "Log In" : "Sign Up"}
+                    </button>
+                  ))}
+                </div>
+                {authMode === "signup" && (
+                  <>
+                    <label className="label" style={{ display: "block", marginBottom: 6 }}>Display Name</label>
+                    <input className="search-box" value={profileName} onChange={e => setProfileName(e.target.value)} style={{ marginBottom: 12 }} />
+                  </>
+                )}
+                <label className="label" style={{ display: "block", marginBottom: 6 }}>Email</label>
+                <input className="search-box" value={email} onChange={e => setEmail(e.target.value)} style={{ marginBottom: 12 }} />
+                <label className="label" style={{ display: "block", marginBottom: 6 }}>Password</label>
+                <input className="search-box" type="password" value={password} onChange={e => setPassword(e.target.value)} style={{ marginBottom: 14 }} />
+                <button className="primary" style={{ width: "100%" }} onClick={authMode === "signup" ? createAccount : login} type="button">
+                  {authMode === "signup" ? "Create Account" : "Log In"}
+                </button>
+                <button className="mini" style={{ marginTop: 10, width: "100%" }} onClick={() => setShowEmail(false)} type="button">
+                  ← Back
+                </button>
+              </div>
+            )}
+
+            {authStatus && (
+              <div style={{ marginTop: 12, fontSize: 13, color: "var(--red)", textAlign: "center" }}>{authStatus}</div>
+            )}
+
+            <div className="landing-auth-footer">
+              Built for IPL 2026 · Mar 28 – Jun 2026
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -209,100 +269,100 @@ function Dashboard({ user, onOpenLeague }) {
 
   const logout = async () => { try { await signOut(auth); } catch { /* ignore */ } };
 
-  const PHASE_LABEL = { draft: "Drafting", season: "Season Active", complete: "Complete" };
-  const PHASE_COLOR = { draft: "var(--gold)", season: "var(--green)", complete: "var(--text-dim)" };
+  const PHASE_LABEL = { draft: "Drafting", season: "Live", complete: "Complete" };
+  const PHASE_DOT   = { draft: "var(--gold)", season: "var(--green)", complete: "var(--text-muted)" };
 
   return (
-    <div className="auth-screen" style={{ justifyContent: "flex-start", paddingTop: 40 }}>
-      <div style={{ width: "100%", maxWidth: 560 }}>
-        {/* Header */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 28 }}>
-          <div className="title" style={{ fontSize: 22 }}>Fantasy IPL</div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <span style={{ fontSize: 12, color: "var(--text-dim)" }}>{effectiveDisplayName}</span>
-            <button className="mini" onClick={logout} type="button">Sign out</button>
-          </div>
+    <div className="dashboard-page">
+      {/* Dashboard top bar */}
+      <div className="dashboard-topbar">
+        <div className="landing-brand" style={{ fontSize: 16 }}>
+          <span className="landing-brand-icon" style={{ fontSize: 18 }}>🏏</span>
+          Fantasy IPL
         </div>
+        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+          <span style={{ fontSize: 12, color: "var(--text-dim)" }}>{effectiveDisplayName}</span>
+          <button className="mini" onClick={logout} type="button">Sign out</button>
+        </div>
+      </div>
 
-        {/* Nav */}
-        <div style={{ display: "flex", gap: 6, marginBottom: 16 }}>
-          {[["leagues", "My Leagues"], ["join", "Join League"], ["create", "Create League"]].map(([v, label]) => (
-            <button key={v} className={view === v ? "primary" : ""} onClick={() => setView(v)} type="button"
-              style={{ flex: 1 }}>
-              {label}
-            </button>
-          ))}
+      <div className="dashboard-content">
+        {/* Page title */}
+        <div className="dashboard-heading">
+          <div>
+            <h2 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: 22, fontWeight: 900, marginBottom: 2 }}>
+              My Leagues
+            </h2>
+            <p style={{ fontSize: 13, color: "var(--text-dim)" }}>IPL 2026 · Mar 28 – May 24</p>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={() => setView("join")} type="button">Join League</button>
+            <button className="primary" onClick={() => setView("create")} type="button">＋ Create</button>
+          </div>
         </div>
 
         {/* My Leagues */}
         {view === "leagues" && (
-          <div className="panel">
+          <>
             {myLeagueCodes.length === 0 ? (
-              <div style={{ padding: 32, textAlign: "center" }}>
-                <div style={{ fontSize: 32, marginBottom: 12 }}>🏏</div>
-                <div style={{ fontWeight: 700, marginBottom: 6 }}>No leagues yet</div>
-                <div style={{ fontSize: 13, color: "var(--text-dim)", marginBottom: 16 }}>
-                  Create a new league or join one with a code
-                </div>
-                <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
-                  <button className="primary" onClick={() => setView("create")} type="button">Create League</button>
-                  <button onClick={() => setView("join")} type="button">Join League</button>
+              <div className="dashboard-empty">
+                <div className="dashboard-empty-icon">🏏</div>
+                <div className="dashboard-empty-title">No leagues yet</div>
+                <div className="dashboard-empty-sub">Create a private league for your friends or join one with an invite code.</div>
+                <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 20 }}>
+                  <button className="primary" onClick={() => setView("create")} type="button">Create a League</button>
+                  <button onClick={() => setView("join")} type="button">Join with Code</button>
                 </div>
               </div>
             ) : (
-              <>
-                <div className="panel-head">
-                  <div style={{ fontWeight: 700 }}>My Leagues</div>
-                  <button className="mini" onClick={() => setView("join")} type="button">＋ Join</button>
-                </div>
-                {myLeagueCodes.map((code, i) => {
+              <div className="dashboard-league-list">
+                {myLeagueCodes.map(code => {
                   const lg = leaguesByCode[code];
                   const phase = lg?.phase || "draft";
+                  const memberCount = lg?.members ? Object.keys(lg.members).length : null;
                   return (
-                    <div key={code} style={{
-                      display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12,
-                      padding: "14px 16px",
-                      borderBottom: i < myLeagueCodes.length - 1 ? "1px solid var(--border)" : "none",
-                      cursor: "pointer",
-                      transition: "background 0.1s",
-                    }}
-                      onClick={() => onOpenLeague(code)}
-                      onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,0.03)"}
-                      onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 15 }}>{lg?.name || "League"}</div>
-                        <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 3 }}>
-                          <span style={{ fontFamily: "monospace", letterSpacing: "0.06em", color: "var(--gold)" }}>{code}</span>
-                          <span style={{ marginLeft: 10, color: PHASE_COLOR[phase] || "var(--text-dim)" }}>
-                            ● {PHASE_LABEL[phase] || phase}
-                          </span>
-                          {lg?.settings?.teamCount && (
-                            <span style={{ marginLeft: 10 }}>{lg.settings.teamCount} teams</span>
-                          )}
+                    <div key={code} className="dashboard-league-card" onClick={() => onOpenLeague(code)}>
+                      <div className="dlc-left">
+                        <div className="dlc-icon">{(lg?.name || "?")[0].toUpperCase()}</div>
+                        <div>
+                          <div className="dlc-name">{lg?.name || code}</div>
+                          <div className="dlc-meta">
+                            <span className="dlc-code">{code}</span>
+                            {memberCount && <span>{memberCount} member{memberCount !== 1 ? "s" : ""}</span>}
+                            {lg?.settings?.teamCount && <span>{lg.settings.teamCount} teams</span>}
+                          </div>
                         </div>
                       </div>
-                      <div style={{ color: "var(--text-dim)", fontSize: 18 }}>›</div>
+                      <div className="dlc-right">
+                        <span className="dlc-phase" style={{ color: PHASE_DOT[phase] || "var(--text-dim)" }}>
+                          ● {PHASE_LABEL[phase] || phase}
+                        </span>
+                        <span className="dlc-arrow">›</span>
+                      </div>
                     </div>
                   );
                 })}
-              </>
+              </div>
             )}
-          </div>
+          </>
         )}
 
         {/* Join */}
         {view === "join" && (
-          <div className="panel" style={{ padding: 20 }}>
-            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 16 }}>Join a League</div>
-            <label className="label" style={{ display: "block", marginBottom: 8 }}>League Code</label>
+          <div className="dashboard-form-card">
+            <div className="dashboard-form-header">
+              <button className="mini" onClick={() => setView("leagues")} type="button">← Back</button>
+              <span style={{ fontWeight: 700, fontSize: 15 }}>Join a League</span>
+            </div>
+            <label className="label" style={{ display: "block", marginBottom: 8 }}>League Invite Code</label>
             <input
               className="search-box"
               value={joinCode}
               onChange={e => setJoinCode(e.target.value.toUpperCase())}
               placeholder="e.g. L-ABCD12"
-              style={{ letterSpacing: "0.1em", fontWeight: 700, marginBottom: 12 }}
+              style={{ letterSpacing: "0.12em", fontWeight: 700, marginBottom: 14, fontSize: 15 }}
               onKeyDown={e => e.key === "Enter" && joinLeague()}
+              autoFocus
             />
             <button className="primary" style={{ width: "100%" }} onClick={joinLeague} type="button">
               Join League
@@ -315,25 +375,29 @@ function Dashboard({ user, onOpenLeague }) {
 
         {/* Create */}
         {view === "create" && (
-          <div className="panel" style={{ padding: 20 }}>
-            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 16 }}>Create a League</div>
-
+          <div className="dashboard-form-card">
+            <div className="dashboard-form-header">
+              <button className="mini" onClick={() => setView("leagues")} type="button">← Back</button>
+              <span style={{ fontWeight: 700, fontSize: 15 }}>Create a League</span>
+            </div>
             <label className="label" style={{ display: "block", marginBottom: 8 }}>League Name</label>
             <input className="search-box" value={newName} onChange={e => setNewName(e.target.value)}
-              placeholder="e.g. The Royal XI Fantasy League" style={{ marginBottom: 14 }} />
+              placeholder="e.g. The Royal XI Fantasy League" style={{ marginBottom: 16 }} autoFocus />
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 18 }}>
               <div>
-                <label className="label" style={{ display: "block", marginBottom: 8 }}>Teams (2–12)</label>
+                <label className="label" style={{ display: "block", marginBottom: 8 }}>Number of Teams</label>
                 <input type="number" min="2" max="12" value={newTeams}
                   onChange={e => setNewTeams(Number(e.target.value))}
                   style={{ width: "100%", textAlign: "center" }} />
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>2 – 12 teams</div>
               </div>
               <div>
-                <label className="label" style={{ display: "block", marginBottom: 8 }}>Draft Timer (sec)</label>
+                <label className="label" style={{ display: "block", marginBottom: 8 }}>Draft Pick Timer</label>
                 <input type="number" min="10" max="300" value={newTimer}
                   onChange={e => setNewTimer(Number(e.target.value))}
                   style={{ width: "100%", textAlign: "center" }} />
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>seconds per pick</div>
               </div>
             </div>
 
