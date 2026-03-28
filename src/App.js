@@ -39,6 +39,11 @@ function randomLeagueCode() {
 }
 function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
 
+const LEAF_LOGO = `${process.env.PUBLIC_URL}/carpediemed-leaf.svg`;
+const BrandLogo = ({ size = 26, style = {} }) => (
+  <img src={LEAF_LOGO} alt="Carpediemed" height={size} width={size} style={{ objectFit: "contain", ...style }} />
+);
+
 const FEATURES = [
   { icon: "⚡", title: "Live Scoring",      desc: "Auto-synced IPL match scores power your fantasy points in real time." },
   { icon: "🎯", title: "Weekly Lineups",    desc: "Pick your 11 each week. Captain earns 2× — choose wisely." },
@@ -78,8 +83,8 @@ function AuthScreen() {
       {/* Top bar */}
       <div className="landing-topbar">
         <div className="landing-brand">
-          <span className="landing-brand-icon">🏏</span>
-          <span>Fantasy IPL</span>
+          <BrandLogo size={28} />
+          <span>carpediemed</span>
         </div>
         <span className="landing-season-badge">IPL 2026</span>
       </div>
@@ -87,7 +92,7 @@ function AuthScreen() {
       <div className="landing-body">
         {/* Hero left */}
         <div className="landing-hero">
-          <div className="landing-eyebrow">Fantasy Cricket · IPL 2026</div>
+          <div className="landing-eyebrow">carpediemed · IPL 2026</div>
           <h1 className="landing-headline">
             Your league.<br />Your picks.<br />
             <span className="landing-headline-accent">Your glory.</span>
@@ -175,7 +180,7 @@ function AuthScreen() {
             )}
 
             <div className="landing-auth-footer">
-              Built for IPL 2026 · Mar 28 – Jun 2026
+              carpediemed · IPL 2026 · Mar 28 – Jun 2026
             </div>
           </div>
         </div>
@@ -277,8 +282,8 @@ function Dashboard({ user, onOpenLeague }) {
       {/* Dashboard top bar */}
       <div className="dashboard-topbar">
         <div className="landing-brand" style={{ fontSize: 16 }}>
-          <span className="landing-brand-icon" style={{ fontSize: 18 }}>🏏</span>
-          Fantasy IPL
+          <BrandLogo size={24} />
+          carpediemed
         </div>
         <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
           <span style={{ fontSize: 12, color: "var(--text-dim)" }}>{effectiveDisplayName}</span>
@@ -306,7 +311,7 @@ function Dashboard({ user, onOpenLeague }) {
           <>
             {myLeagueCodes.length === 0 ? (
               <div className="dashboard-empty">
-                <div className="dashboard-empty-icon">🏏</div>
+                <div className="dashboard-empty-icon"><BrandLogo size={44} /></div>
                 <div className="dashboard-empty-title">No leagues yet</div>
                 <div className="dashboard-empty-sub">Create a private league for your friends or join one with an invite code.</div>
                 <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 20 }}>
@@ -518,7 +523,8 @@ export default function App() {
       {/* ESPN-style site header */}
       <div className="site-header">
         <div className="site-header-logo">
-          <span>🏏</span> Fantasy IPL
+          <BrandLogo size={24} />
+          carpediemed
         </div>
         <div className="site-header-right">
           <span style={{

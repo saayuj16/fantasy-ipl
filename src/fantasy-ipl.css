@@ -97,8 +97,7 @@ h3 { font-size: 16px; font-weight: 700; }
   gap: 8px;
 }
 .title::before {
-  content: '🏏';
-  font-size: 16px;
+  content: '';
 }
 
 .join {
@@ -635,11 +634,11 @@ input.code {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: 'DM Sans', system-ui, sans-serif;
   font-size: 18px;
-  font-weight: 900;
-  color: var(--gold);
-  letter-spacing: 0.02em;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.01em;
 }
 .landing-brand-icon { font-size: 22px; }
 
@@ -1336,15 +1335,12 @@ tbody tr:last-child td { border-bottom: none; }
   display: flex;
   align-items: center;
   gap: 10px;
-  font-family: 'Playfair Display', Georgia, serif;
-  font-size: 17px;
-  font-weight: 900;
-  color: var(--gold);
-  letter-spacing: 0.02em;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.01em;
   text-decoration: none;
-}
-.site-header-logo span {
-  font-size: 22px;
 }
 
 .site-header-right {
