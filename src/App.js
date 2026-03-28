@@ -39,7 +39,7 @@ function randomLeagueCode() {
 }
 function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
 
-const LEAF_LOGO = `${process.env.PUBLIC_URL}/favicon.ico`;
+const LEAF_LOGO = `${process.env.PUBLIC_URL}/spinach_logo_filled.png`;
 const BrandLogo = ({ size = 26, style = {} }) => (
   <img src={LEAF_LOGO} alt="Carpediemed" height={size} width={size} style={{ objectFit: "contain", ...style }} />
 );
