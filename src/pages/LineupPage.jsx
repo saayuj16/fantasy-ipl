@@ -245,8 +245,15 @@ export function LineupPage({ leagueCode }) {
   const [captainId,       setCaptainId]       = useState(null);
   const [vcId,            setVcId]            = useState(null);
 
-  const weekStartTime = league?.season?.weekStartTime ?? null;
-  const isLocked      = weekStartTime ? now >= weekStartTime : false;
+  const weekStartTime    = league?.season?.weekStartTime ?? null;
+  const currentLeagueWeek = league?.season?.week ?? 1;
+  // Past weeks: always locked. Current week: locked once deadline passes.
+  // Future weeks: always editable (no deadline set yet).
+  const isLocked = week < currentLeagueWeek
+    ? true
+    : week === currentLeagueWeek
+      ? (weekStartTime ? now >= weekStartTime : false)
+      : false;
 
   // Deadline countdown values
   const msLeft = weekStartTime && !isLocked ? Math.max(0, weekStartTime - now) : null;
