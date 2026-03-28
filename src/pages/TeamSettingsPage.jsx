@@ -91,8 +91,8 @@ export function TeamSettingsPage({ leagueCode }) {
       setTeamImg(url);
       setStatus("✓ Image uploaded — click Save to apply.");
     } catch (err) {
-      setStatus("Upload failed: " + (err.message || err.code || "Unknown error"));
-      setPreviewUrl(null);
+      const msg = err.code || err.message || "Unknown error";
+      setStatus("Upload failed: " + msg);
     } finally {
       setUploading(false);
     }
