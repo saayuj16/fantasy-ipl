@@ -97,7 +97,7 @@ export function DraftPage({ leagueCode }) {
   const initialPlayersObj = useMemo(() => {
     const obj = {};
     for (const p of allPlayers) {
-      obj[String(p.id)] = { id: p.id, name: p.name, role: p.role, drafted: false, owner: "" };
+      obj[String(p.id)] = { id: p.id, name: p.name, role: p.role, team: p.team, drafted: false, owner: "" };
     }
     return obj;
   }, []);
@@ -666,6 +666,41 @@ export function DraftPage({ leagueCode }) {
     }
     return { 14: { type: "final", matchups: [{ id: "F1", homeSeed: 1, awaySeed: 2 }] } };
   };
+  // Auto-fill 11 starters from a squad using role-based slot order.
+  // Slot order mirrors LineupPage SLOT_DEFINITIONS: wk1, bat1-3, bowl1-3, ar1-2, flex1-2.
+  const buildAutoLineup = (squadIds, playerMap) => {
+    const SLOTS = [
+      { id: "wk1",   eligible: ["WK"] },
+      { id: "bat1",  eligible: ["BAT", "WK"] },
+      { id: "bat2",  eligible: ["BAT", "WK"] },
+      { id: "bat3",  eligible: ["BAT", "WK"] },
+      { id: "bowl1", eligible: ["BOWL"] },
+      { id: "bowl2", eligible: ["BOWL"] },
+      { id: "bowl3", eligible: ["BOWL"] },
+      { id: "ar1",   eligible: ["ALR", "ALLROUND"] },
+      { id: "ar2",   eligible: ["ALR", "ALLROUND"] },
+      { id: "flex1", eligible: ["BAT", "BOWL", "ALR", "ALLROUND", "WK"] },
+      { id: "flex2", eligible: ["BAT", "BOWL", "ALR", "ALLROUND", "WK"] },
+    ];
+    const squad = (squadIds || []).map(id => playerMap[String(id)]).filter(Boolean);
+    const used = new Set();
+    const starters = [];
+    const startersBySlot = {};
+    for (const slot of SLOTS) {
+      for (const p of squad) {
+        if (used.has(String(p.id))) continue;
+        const role = p.role === "ALLROUND" ? "ALR" : (p.role || "");
+        if (slot.eligible.includes(role) || slot.eligible.includes(p.role)) {
+          starters.push(String(p.id));
+          startersBySlot[slot.id] = p.id;
+          used.add(String(p.id));
+          break;
+        }
+      }
+    }
+    return { starters, startersBySlot };
+  };
+
   const hostFinalizeDraftStartSeason = async () => {
     const code = leagueCode.trim().toUpperCase();
     if (!code || !isHost) return;
@@ -690,7 +725,9 @@ export function DraftPage({ leagueCode }) {
       Object.keys(slots).forEach((slotId) => { ownersByTeam[slotId] = slots[slotId]?.claimedBy || ""; });
       const lineupsWeek1 = {};
       teamList.forEach((t) => {
-        lineupsWeek1[t.name] = { starters: [], bench: (t.squadIds || []).slice(0), startersBySlot: {}, locked: false, lockedAt: 0, lastSavedAt: 0 };
+        const { starters, startersBySlot } = buildAutoLineup(t.squadIds, players);
+        const bench = (t.squadIds || []).map(String).filter(id => !starters.includes(id));
+        lineupsWeek1[t.name] = { starters, bench, startersBySlot, locked: false, lockedAt: 0, lastSavedAt: 0 };
       });
       const regular = generateRegularSeasonSchedule(teamList.map((t) => t.name), 12);
       const playoffs = buildPlayoffSchedule(tc);

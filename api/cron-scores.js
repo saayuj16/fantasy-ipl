@@ -514,13 +514,9 @@ module.exports = async function handler(req, res) {
         // Determine which team code is home vs away from the fixture lookup.
         let homeTeam, awayTeam, homeWeek, awayWeek;
         if (fixture) {
-          // fixture.home/away are the canonical codes; figure out which Cricbuzz
-          // team maps to which by checking which code the fixture uses.
-          const s1 = match.team1.toUpperCase().trim();
+          // fixture.home/away are the canonical team codes; use them directly.
           homeTeam = fixture.home;
           awayTeam = fixture.away;
-          // If Cricbuzz listed them reversed, flip so homeTeam matches fixture.
-          if (s1 === fixture.away) { homeTeam = fixture.away; awayTeam = fixture.home; }
           homeWeek = Math.min(fixture.homeGame, LEAGUE_WEEK_COUNT);
           awayWeek = Math.min(fixture.awayGame, LEAGUE_WEEK_COUNT);
         } else {
