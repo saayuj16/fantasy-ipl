@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
 import { ref, onValue } from "firebase/database";
+import { TeamLogo } from "./TeamLogo";
 
 export function TeamHeaderCard({ leagueCode, onTabChange }) {
   const uid = auth.currentUser?.uid;
@@ -25,8 +26,9 @@ export function TeamHeaderCard({ leagueCode, onTabChange }) {
 
   const teamCustom = mySlot ? (room?.teamCustom?.[mySlot] || {}) : {};
   const displayName = teamCustom.name || room?.slots?.[mySlot]?.name || mySlot || "My Team";
-  const color = teamCustom.color || "var(--gold)";
-  const emoji = teamCustom.emoji || "🏏";
+  const color  = teamCustom.color  || "var(--gold)";
+  const emoji  = teamCustom.emoji  || "🏏";
+  const imgUrl = teamCustom.imgUrl || "";
 
   // W/L record from standings
   const record = useMemo(() => {
@@ -76,9 +78,7 @@ export function TeamHeaderCard({ leagueCode, onTabChange }) {
   return (
     <div className="team-header-card">
       {/* Team logo */}
-      <div className="team-header-logo" style={{ background: `${color}18`, borderColor: `${color}44` }}>
-        <span style={{ fontSize: 28 }}>{emoji}</span>
-      </div>
+      <TeamLogo imgUrl={imgUrl} emoji={emoji} name={displayName} color={color} size={56} />
 
       {/* Team info */}
       <div className="team-header-info">

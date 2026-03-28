@@ -25,7 +25,8 @@ function PlayerPill({ player, selected, onClick, side }) {
   );
 }
 
-function TradeCard({ trade, mySlot, playerMap, onAccept, onReject, onCancel }) {
+function TradeCard({ trade, mySlot, playerMap, teamDisplayName, onAccept, onReject, onCancel }) {
+  const dn = teamDisplayName || (s => s);
   const isIncoming  = trade.toTeam   === mySlot && trade.status === "pending";
   const isOutgoing  = trade.fromTeam === mySlot && trade.status === "pending";
   const statusColor = {
@@ -48,7 +49,7 @@ function TradeCard({ trade, mySlot, playerMap, onAccept, onReject, onCancel }) {
       }}>
         <div>
           <span style={{ fontWeight: 700, fontSize: 13 }}>
-            {trade.fromTeam} → {trade.toTeam}
+            {dn(trade.fromTeam)} → {dn(trade.toTeam)}
           </span>
           {isIncoming && <span className="pill blue" style={{ marginLeft: 8, fontSize: 8 }}>Incoming</span>}
           {isOutgoing && <span className="pill muted" style={{ marginLeft: 8, fontSize: 8 }}>Sent</span>}
@@ -63,7 +64,7 @@ function TradeCard({ trade, mySlot, playerMap, onAccept, onReject, onCancel }) {
         <div style={{ borderRight: "1px solid var(--border)", padding: "10px 14px" }}>
           <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: "0.08em", color: "var(--gold)",
             textTransform: "uppercase", marginBottom: 8 }}>
-            {trade.fromTeam} sends
+            {dn(trade.fromTeam)} sends
           </div>
           {(trade.offeredIds || []).map(id => {
             const p = getPlayer(id);
@@ -79,7 +80,7 @@ function TradeCard({ trade, mySlot, playerMap, onAccept, onReject, onCancel }) {
         <div style={{ padding: "10px 14px" }}>
           <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: "0.08em", color: "var(--blue)",
             textTransform: "uppercase", marginBottom: 8 }}>
-            {trade.toTeam} sends
+            {dn(trade.toTeam)} sends
           </div>
           {(trade.requestedIds || []).map(id => {
             const p = getPlayer(id);
@@ -157,6 +158,10 @@ export function TradePage({ leagueCode }) {
     return entry ? entry[0] : null;
   }, [uid, room?.slots]);
 
+  const teamDisplayName = useCallback((slot) =>
+    room?.teamCustom?.[slot]?.name || room?.slots?.[slot]?.name || slot,
+  [room]);
+
   const playerMap = useMemo(() => room?.players || {}, [room]);
   const allTeams  = useMemo(() => (room?.teams || []).map(t => t.name), [room]);
   const otherTeams = useMemo(() => allTeams.filter(t => t !== mySlot), [allTeams, mySlot]);
@@ -228,7 +233,7 @@ export function TradePage({ leagueCode }) {
               Trades
             </div>
             <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 2 }}>
-              {mySlot || "No team slot"}
+              {mySlot ? teamDisplayName(mySlot) : "No team slot"}
               {incomingCount > 0 && <span className="pill red" style={{ marginLeft: 8 }}>{incomingCount} incoming</span>}
             </div>
           </div>
@@ -262,6 +267,7 @@ export function TradePage({ leagueCode }) {
         ) : (
           activeTrades.map(t => (
             <TradeCard key={t.id} trade={t} mySlot={mySlot} playerMap={playerMap}
+              teamDisplayName={teamDisplayName}
               onAccept={handleAccept} onReject={handleReject} onCancel={handleCancel} />
           ))
         )
@@ -279,7 +285,7 @@ export function TradePage({ leagueCode }) {
                   className={targetTeam === t ? "primary" : ""}
                   onClick={() => { setTargetTeam(t); setRequestedIds(new Set()); }}
                   style={{ fontSize: 12 }}>
-                  {t}
+                  {teamDisplayName(t)}
                 </button>
               ))}
             </div>
@@ -301,7 +307,7 @@ export function TradePage({ leagueCode }) {
               {/* Their roster — request */}
               <div className="panel">
                 <div className="panel-head">
-                  <div style={{ fontWeight: 700, fontSize: 13 }}>{targetTeam} — Request</div>
+                  <div style={{ fontWeight: 700, fontSize: 13 }}>{teamDisplayName(targetTeam)} — Request</div>
                   <span className="pill blue" style={{ fontSize: 8 }}>{requestedIds.size} selected</span>
                 </div>
                 {targetRoster.map(p => (
@@ -342,6 +348,7 @@ export function TradePage({ leagueCode }) {
         ) : (
           historyTrades.map(t => (
             <TradeCard key={t.id} trade={t} mySlot={mySlot} playerMap={playerMap}
+              teamDisplayName={teamDisplayName}
               onAccept={handleAccept} onReject={handleReject} onCancel={handleCancel} />
           ))
         )
