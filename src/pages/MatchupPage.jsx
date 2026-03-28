@@ -339,8 +339,8 @@ export function MatchupPage({ leagueCode }) {
           ⏳ No scores yet for Week {week}. Points will appear once the host enters scores or the auto-sync runs during a live match.
         </div>
       )}
-        <div className="panel">
-          <div className="panel-head">
+      <div className="panel">
+        <div className="panel-head">
             <div style={{ fontWeight: 700, fontSize: 14 }}>All Week {week} Matchups</div>
           </div>
           {allMatchups.map((m, i) => {
@@ -395,7 +395,6 @@ export function MatchupPage({ leagueCode }) {
             );
           })}
         </div>
-      )}
     </div>
   );
 }

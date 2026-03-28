@@ -392,10 +392,14 @@ async function processLeague(db, leagueCode, matchesData) {
   // Route each player's stats to their correct fantasy week based on their IPL team.
   // Falls back to getCurrentWeek() if the player's team isn't matched.
   const newStatsByWeek = {}; // week → { pid: stat }
+  let totalApiNames = 0, totalMatched = 0;
+  const unmatchedNames = [];
   for (const matchData of matchesData) {
     for (const [apiName, stat] of Object.entries(matchData.stats)) {
+      totalApiNames++;
       const player = matchPlayerName(apiName, allPlayers);
-      if (!player) continue;
+      if (!player) { unmatchedNames.push(apiName); continue; }
+      totalMatched++;
       const pid = String(player.id);
       let week;
       if (player.team === matchData.homeTeam)      week = matchData.homeWeek;
@@ -406,7 +410,16 @@ async function processLeague(db, leagueCode, matchesData) {
     }
   }
 
-  if (Object.keys(newStatsByWeek).length === 0) return;
+  if (Object.keys(newStatsByWeek).length === 0) {
+    // Write a diagnostic entry so we can see what's failing in the activity feed
+    const diagRef = db.ref(`leagues/${code}/activity`).push();
+    await diagRef.set({
+      type: "debug",
+      text: `Score sync: ${totalApiNames} API names parsed, ${totalMatched} matched. Unmatched: ${unmatchedNames.slice(0, 10).join(", ") || "none"}`,
+      at: Date.now(),
+    });
+    return;
+  }
 
   const currentWeek = getCurrentWeek();
   const updates = {
