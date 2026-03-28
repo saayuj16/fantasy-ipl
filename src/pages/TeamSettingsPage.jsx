@@ -86,7 +86,7 @@ export function TeamSettingsPage({ leagueCode }) {
       const timeout = new Promise((_, reject) =>
         setTimeout(() => reject(new Error("Upload timed out — check your Firebase Storage is enabled in the Firebase Console.")), 30000)
       );
-      await Promise.race([uploadBytes(sRef, file), timeout]);
+      await Promise.race([uploadBytes(sRef, file, { contentType: file.type }), timeout]);
       const url = await getDownloadURL(sRef);
       setTeamImg(url);
       setStatus("✓ Image uploaded — click Save to apply.");

@@ -42,7 +42,7 @@ function PlayerScoreRow({ player, pts, isCaptain, isVC, isStarter, multiplier })
   );
 }
 
-const ROLE_ORDER = { BAT: 0, WK: 1, ALR: 2, BOWL: 3 };
+const ROLE_ORDER = { WK: 0, BAT: 1, ALR: 2, BOWL: 3 };
 const byRole = (a, b) => (ROLE_ORDER[a.role] ?? 4) - (ROLE_ORDER[b.role] ?? 4);
 
 function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squadIds, playerMap, playerPoints, isMe }) {
