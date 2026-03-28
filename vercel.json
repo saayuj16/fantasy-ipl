@@ -1,3 +1,10 @@
 {
-
+  "buildCommand": "npm run build",
+  "outputDirectory": "build",
+  "framework": "create-react-app",
+  "functions": {
+    "api/cron-scores.js": {
+      "maxDuration": 30
+    }
+  }
 }

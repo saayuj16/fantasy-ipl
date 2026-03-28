@@ -11,11 +11,14 @@ jobs:
     steps:
       - name: Call score sync endpoint
         run: |
-          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" \
+          BODY=$(curl -s -w "\n%{http_code}" \
             -X GET \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
             "${{ secrets.VERCEL_APP_URL }}/api/cron-scores")
+          RESPONSE=$(echo "$BODY" | tail -n1)
+          CONTENT=$(echo "$BODY" | head -n -1)
           echo "Response status: $RESPONSE"
+          echo "Response body: $CONTENT"
           if [ "$RESPONSE" -eq 200 ]; then
             echo "✅ Score sync successful"
           else
