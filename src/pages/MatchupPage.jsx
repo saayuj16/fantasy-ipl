@@ -4,8 +4,35 @@ import { auth, db } from "../firebase";
 import { ref, onValue } from "firebase/database";
 import { IPL_TEAMS } from "../players";
 import { WeekPicker } from "../components/WeekPicker";
+import { IPL_2026_MATCHES, gameRoundToFantasyWeek } from "../services/iplSchedule";
 
-function PlayerScoreRow({ player, pts, isCaptain, isVC, isStarter, multiplier }) {
+const MONTHS_SHORT = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+function fmtIST(utcMs) {
+  const d = new Date(utcMs + 5.5 * 3600000);
+  const date = `${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]}`;
+  const h = d.getUTCHours();
+  const m = d.getUTCMinutes();
+  return `${date}, ${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+}
+
+// Returns matches for a team in a given fantasy week, with opponent + home/away
+function getTeamFixtures(team, weekNum) {
+  return IPL_2026_MATCHES
+    .filter(m => {
+      if (m.home === team) return gameRoundToFantasyWeek(m.homeGame) === weekNum;
+      if (m.away === team) return gameRoundToFantasyWeek(m.awayGame) === weekNum;
+      return false;
+    })
+    .map(m => ({
+      time: m.time,
+      opponent: m.home === team ? m.away : m.home,
+      isHome: m.home === team,
+      played: Date.now() > m.time,
+    }));
+}
+
+function PlayerScoreRow({ player, pts, isCaptain, isVC, isStarter, multiplier, fixtures }) {
   if (!player) return null;
   const effectivePts = pts !== null ? Math.round(pts * multiplier) : null;
   const teamColor = IPL_TEAMS[player.team]?.color || "var(--text-dim)";
@@ -26,10 +53,30 @@ function PlayerScoreRow({ player, pts, isCaptain, isVC, isStarter, multiplier })
           {player.name}
           {!isStarter && <span style={{ marginLeft: 6, fontSize: 9, color: "var(--text-muted)" }}>BENCH</span>}
         </div>
-        <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
+        <div style={{ display: "flex", gap: 4, marginTop: 2, flexWrap: "wrap" }}>
           <span className={`role-chip role-${player.role}`}>{player.role}</span>
           <span className="team-chip" style={{ color: teamColor }}>{player.team}</span>
         </div>
+        {/* Match fixtures for this week */}
+        {fixtures && fixtures.length > 0 && (
+          <div style={{ marginTop: 4, display: "flex", flexWrap: "wrap", gap: 4 }}>
+            {fixtures.map((f, i) => (
+              <span key={i} style={{
+                fontSize: 9, fontWeight: 600,
+                padding: "1px 5px", borderRadius: 3,
+                background: f.played ? "rgba(255,255,255,0.04)" : "rgba(96,165,250,0.08)",
+                border: `1px solid ${f.played ? "rgba(255,255,255,0.08)" : "rgba(96,165,250,0.2)"}`,
+                color: f.played ? "var(--text-muted)" : "var(--blue)",
+                letterSpacing: "0.02em",
+              }}>
+                {f.played ? "✓ " : ""}{fmtIST(f.time)} · {f.isHome ? "vs" : "@"} {f.opponent}
+              </span>
+            ))}
+          </div>
+        )}
+        {fixtures && fixtures.length === 0 && (
+          <div style={{ marginTop: 3, fontSize: 9, color: "var(--text-muted)" }}>No match this week</div>
+        )}
       </div>
       <div style={{
         fontFamily: "'Playfair Display', Georgia, serif", fontSize: 18, fontWeight: 700,
@@ -45,7 +92,7 @@ function PlayerScoreRow({ player, pts, isCaptain, isVC, isStarter, multiplier })
 const ROLE_ORDER = { WK: 0, BAT: 1, ALR: 2, BOWL: 3 };
 const byRole = (a, b) => (ROLE_ORDER[a.role] ?? 4) - (ROLE_ORDER[b.role] ?? 4);
 
-function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squadIds, playerMap, playerPoints, isMe }) {
+function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squadIds, playerMap, playerPoints, isMe, week }) {
   const captainId = lineup?.captainId ? String(lineup.captainId) : null;
   const vcId      = lineup?.vcId      ? String(lineup.vcId)      : null;
   const starters  = useMemo(() => new Set((lineup?.starters || []).map(String)), [lineup]);
@@ -116,7 +163,8 @@ function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squ
           {starterPlayers.map(p => (
             <PlayerScoreRow key={p.id} player={p} pts={playerPoints?.[String(p.id)] ?? null}
               isCaptain={String(p.id) === captainId} isVC={String(p.id) === vcId}
-              isStarter={true} multiplier={String(p.id) === captainId ? 2 : String(p.id) === vcId ? 1.5 : 1} />
+              isStarter={true} multiplier={String(p.id) === captainId ? 2 : String(p.id) === vcId ? 1.5 : 1}
+              fixtures={p.team ? getTeamFixtures(p.team, week) : []} />
           ))}
         </>
       ) : (
@@ -132,7 +180,8 @@ function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squ
           </div>
           {benchPlayers.map(p => (
             <PlayerScoreRow key={p.id} player={p} pts={playerPoints?.[String(p.id)] ?? null}
-              isCaptain={false} isVC={false} isStarter={false} multiplier={1} />
+              isCaptain={false} isVC={false} isStarter={false} multiplier={1}
+              fixtures={p.team ? getTeamFixtures(p.team, week) : []} />
           ))}
         </>
       )}
@@ -319,6 +368,7 @@ export function MatchupPage({ leagueCode }) {
               playerMap={playerMap}
               playerPoints={playerPoints}
               isMe={viewHome === mySlot}
+              week={week}
             />
             <TeamColumn
               slotId={viewAway}
@@ -328,6 +378,7 @@ export function MatchupPage({ leagueCode }) {
               playerMap={playerMap}
               playerPoints={playerPoints}
               isMe={viewAway === mySlot}
+              week={week}
             />
           </div>
         </>
