@@ -30,6 +30,7 @@ import { TeamSettingsPage }   from "./pages/TeamSettingsPage";
 import { CommissionerPage }   from "./pages/CommissionerPage";
 import { TopNav }             from "./components/TopNav";
 import { TeamHeaderCard }   from "./components/TeamHeaderCard";
+import { Analytics } from '@vercel/analytics/react';
 
 function randomLeagueCode() {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -514,6 +515,7 @@ export default function App() {
           <ActivityFeed leagueCode={normalizedCode} maxItems={20} compact={true} />
         </div>
       )}
+      <Analytics />
     </div>
   );
 }
