@@ -12,27 +12,11 @@ export const ROLE_LIMITS        = { BAT: 7, BOWL: 7, ALR: 5, WK: 4 };
 // ── Helpers ────────────────────────────────────────────────────
 
 export function waiverWindowOpen(league) {
-  const weekStartMs = league?.season?.weekStartTime;
-  if (!weekStartMs) return true; // if no time set, always open
-  const now  = Date.now();
-  const open = weekStartMs - WAIVER_OPEN_HOURS * 3600 * 1000;
-  return now >= open && now < weekStartMs;
+  return true; // always open
 }
 
 export function waiverWindowLabel(league) {
-  const weekStartMs = league?.season?.weekStartTime;
-  if (!weekStartMs) return "Always open";
-  const now  = Date.now();
-  const open = weekStartMs - WAIVER_OPEN_HOURS * 3600 * 1000;
-  if (now < open) {
-    const hrs = Math.ceil((open - now) / 3600000);
-    return `Opens in ${hrs}h`;
-  }
-  if (now >= weekStartMs) return "Closed (week in progress)";
-  const minsLeft = Math.ceil((weekStartMs - now) / 60000);
-  return minsLeft > 60
-    ? `Closes in ${Math.ceil(minsLeft / 60)}h ${minsLeft % 60}m`
-    : `Closes in ${minsLeft}m`;
+  return "Always open";
 }
 
 // ── Priority calculation ────────────────────────────────────────
