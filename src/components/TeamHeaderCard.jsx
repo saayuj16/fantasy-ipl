@@ -30,12 +30,14 @@ export function TeamHeaderCard({ leagueCode, onTabChange }) {
   const emoji  = teamCustom.emoji  || "🏏";
   const imgUrl = teamCustom.imgUrl || "";
 
-  // W/L record from standings
+  // W/L record from standings — only count completed weeks
   const record = useMemo(() => {
     if (!mySlot || !league?.season?.schedule) return null;
+    const currentWeekNum = Number(league?.season?.week || 1);
     let w = 0, l = 0, t = 0;
-    Object.values(league.season.schedule).forEach(wk => {
-      (wk?.matchups || []).forEach(m => {
+    Object.keys(league.season.schedule).map(Number).forEach(wk => {
+      if (wk >= currentWeekNum) return; // skip current and future weeks
+      (league.season.schedule[String(wk)]?.matchups || []).forEach(m => {
         const hp = Number(m.homePoints), ap = Number(m.awayPoints);
         if (!Number.isFinite(hp) || !Number.isFinite(ap)) return;
         if (m.home === mySlot || m.away === mySlot) {
@@ -48,7 +50,7 @@ export function TeamHeaderCard({ leagueCode, onTabChange }) {
       });
     });
     return { w, l, t };
-  }, [mySlot, league?.season?.schedule]);
+  }, [mySlot, league?.season?.schedule, league?.season?.week]);
 
   // Last matchup
   const lastMatchup = useMemo(() => {
