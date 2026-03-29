@@ -522,6 +522,11 @@ module.exports = async function handler(req, res) {
     for (const match of liveMatches) {
       try {
         const sc     = await getScorecard(match.matchId);
+        // Log top-level keys and first innings structure so we can debug field names
+        const topKeys = Object.keys(sc || {});
+        const firstInnings = (sc?.scoreCard || sc?.scorecard || sc?.Scorecard || [])[0];
+        const inningsKeys = firstInnings ? Object.keys(firstInnings) : [];
+        log.push(`Match ${match.matchId} scorecard keys: [${topKeys.join(", ")}] | innings[0] keys: [${inningsKeys.join(", ")}]`);
         const parsed = parseScorecardStats(sc);
         const fixture = findFixture(match.team1, match.team2);
         // Determine which team code is home vs away from the fixture lookup.
