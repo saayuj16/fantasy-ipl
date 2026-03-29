@@ -342,7 +342,9 @@ export function WaiverPage({ leagueCode }) {
               <div style={{ fontWeight: 700, fontSize: 14 }}>Priority Order</div>
               <span style={{ fontSize: 11, color: "var(--text-dim)" }}>Worst record first</span>
             </div>
-            {priorityOrder.map((team, i) => (
+            {priorityOrder.map((team, i) => {
+              const displayName = room?.teamCustom?.[team]?.name || room?.slots?.[team]?.name || team;
+              return (
               <div key={team} style={{
                 padding: "8px 14px", borderBottom: "1px solid var(--border)",
                 display: "flex", alignItems: "center", gap: 10,
@@ -353,11 +355,12 @@ export function WaiverPage({ leagueCode }) {
                 </div>
                 <span style={{ fontSize: 13, fontWeight: team === mySlot ? 700 : 500,
                   color: team === mySlot ? "var(--gold)" : "var(--text)" }}>
-                  {team}
+                  {displayName}
                   {team === mySlot && <span style={{ fontSize: 10, color: "var(--gold)", marginLeft: 6 }}>you</span>}
                 </span>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* My roster */}
