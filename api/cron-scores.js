@@ -600,7 +600,7 @@ async function processWaivers(db, leagueCode) {
     newSquad.push(addIdStr);
     const teamIdx = teams.findIndex(t => t.name === teamName);
     dbUpdates[`rooms/${code}/teams/${teamIdx}/squadIds`] = newSquad.map(Number);
-    if (addPlayer) dbUpdates[`rooms/${code}/players/${addIdStr}`] = { ...addPlayer, drafted: true, owner: teamName };
+    if (addPlayer) dbUpdates[`rooms/${code}/players/${addIdStr}`] = { ...addPlayer, drafted: true, owner: teamName, acquiredWeek: currentWeek };
     dbUpdates[`leagues/${code}/season/waiverClaims/${id}/status`]      = "approved";
     dbUpdates[`leagues/${code}/season/waiverClaims/${id}/processedAt`] = Date.now();
 

@@ -660,7 +660,7 @@ export function LineupPage({ leagueCode }) {
               const isCapt = captainId === pid;
               const isVc   = vcId === pid;
               const hasError = slotErrors.includes(slotDef.id);
-              const eligibleBench = bench.filter(p => canFillSlot(p, slotDef));
+              const eligibleBench = bench.filter(p => canFillSlot(p, slotDef) && p.acquiredWeek !== week);
               const pts = playerPointsThisWeek?.[String(pid)] ?? null;
 
               return (
@@ -785,6 +785,7 @@ export function LineupPage({ leagueCode }) {
                         <div className="meta">
                           <span className={`role-chip role-${normaliseRole(p.role)}`} style={{ fontSize: 8 }}>{p.role}</span>
                           <span style={{ fontSize: 10, color: IPL_TEAMS[p.team]?.color }}>{p.team}</span>
+                          {p.acquiredWeek === week && <span style={{ fontSize: 9, color: "var(--text-muted)", marginLeft: 4 }}>waiver — ineligible wk{week}</span>}
                         </div>
                       </div>
                     </div>
