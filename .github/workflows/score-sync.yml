@@ -1,9 +1,6 @@
 name: IPL Score Sync
 
 on:
-  schedule:
-    - cron: '*/5 14-17 * * *'   # every 5 min 10am–1:59pm EDT
-    - cron: '0-30/5 18 * * *'   # every 5 min 2:00–2:30pm EDT
   workflow_dispatch:
 
 jobs:
