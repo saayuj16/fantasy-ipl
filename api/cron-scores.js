@@ -509,9 +509,19 @@ module.exports = async function handler(req, res) {
   const log = [];
 
   try {
-    // 1. Get live IPL matches
-    const liveMatches = await getLiveIPLMatches();
-    log.push(`Found ${liveMatches.length} live IPL matches`);
+    // 1. Get matches to process — live matches, or a manually-specified match ID.
+    const manualMatchId = req.query?.matchId || req.body?.matchId;
+    let liveMatches;
+    if (manualMatchId) {
+      // Manual override: treat the given ID as a match with unknown teams (fixture lookup will handle it)
+      const t1 = req.query?.team1 || req.body?.team1 || "";
+      const t2 = req.query?.team2 || req.body?.team2 || "";
+      liveMatches = [{ matchId: String(manualMatchId), team1: t1, team2: t2 }];
+      log.push(`Manual match ID override: ${manualMatchId}`);
+    } else {
+      liveMatches = await getLiveIPLMatches();
+      log.push(`Found ${liveMatches.length} live IPL matches`);
+    }
 
     if (liveMatches.length === 0) {
       return res.status(200).json({ ok: true, message: "No live IPL matches", log });
