@@ -536,7 +536,9 @@ module.exports = async function handler(req, res) {
         const topKeys = Object.keys(sc || {});
         const firstInnings = (sc?.scoreCard || sc?.scorecard || sc?.Scorecard || [])[0];
         const inningsKeys = firstInnings ? Object.keys(firstInnings) : [];
-        log.push(`Match ${match.matchId} scorecard keys: [${topKeys.join(", ")}] | innings[0] keys: [${inningsKeys.join(", ")}]`);
+        const firstBat = Array.isArray(firstInnings?.batsman) ? firstInnings.batsman[0] : Object.values(firstInnings?.batsman || {})[0];
+        const firstBowl = Array.isArray(firstInnings?.bowler) ? firstInnings.bowler[0] : Object.values(firstInnings?.bowler || {})[0];
+        log.push(`Match ${match.matchId} scorecard keys: [${topKeys.join(", ")}] | innings[0] keys: [${inningsKeys.join(", ")}] | batsman[0] keys: [${firstBat ? Object.keys(firstBat).join(", ") : "none"}] | bowler[0] keys: [${firstBowl ? Object.keys(firstBowl).join(", ") : "none"}]`);
         const parsed = parseScorecardStats(sc);
         const fixture = findFixture(match.team1, match.team2);
         // Determine which team code is home vs away from the fixture lookup.
