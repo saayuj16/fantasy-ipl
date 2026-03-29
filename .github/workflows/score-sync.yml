@@ -15,7 +15,7 @@ jobs:
           BODY=$(curl -s -w "\n%{http_code}" \
             -X GET \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "${{ secrets.VERCEL_APP_URL }}/api/cron-scores")
+            "${{ secrets.VERCEL_APP_URL }}/api/cron-scores?matchId=149618&team1=RCB&team2=SRH")
           RESPONSE=$(echo "$BODY" | tail -n1)
           CONTENT=$(echo "$BODY" | head -n -1)
           echo "Response status: $RESPONSE"
