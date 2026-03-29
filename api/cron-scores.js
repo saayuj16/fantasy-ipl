@@ -176,16 +176,16 @@ function parseScorecardStats(scorecard) {
     return k;
   };
 
-  for (const innings of scorecard?.scoreCard || []) {
+  for (const innings of scorecard?.scorecard || []) {
     // Batting
-    for (const batter of Object.values(innings?.batTeamDetails?.batsmenData || {})) {
-      const k = ensure(batter?.batName);
+    for (const batter of innings?.batsman || []) {
+      const k = ensure(batter?.name);
       if (!k) continue;
       stats[k].bat.runs  = batter.runs  ?? 0;
       stats[k].bat.balls = batter.balls ?? 0;
       stats[k].bat.fours = batter.fours ?? 0;
       stats[k].bat.sixes = batter.sixes ?? 0;
-      const howOut = (batter.outDesc || "").toLowerCase();
+      const howOut = (batter.outdec || "").toLowerCase();
       stats[k].bat.out = !!howOut && !howOut.includes("not out") && !howOut.includes("batting");
 
       // Fielding from dismissal
@@ -212,8 +212,8 @@ function parseScorecardStats(scorecard) {
     }
 
     // Bowling
-    for (const bowler of Object.values(innings?.bowlTeamDetails?.bowlersData || {})) {
-      const k = ensure(bowler?.bowlName);
+    for (const bowler of innings?.bowler || []) {
+      const k = ensure(bowler?.name);
       if (!k) continue;
       stats[k].bowl.overs   = parseFloat(bowler.overs)   || 0;
       stats[k].bowl.runs    = bowler.runs    ?? 0;
