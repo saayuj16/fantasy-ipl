@@ -493,6 +493,38 @@ async function processLeague(db, leagueCode, matchesData) {
   };
 }
 
+// ── Lineup deadline email notification (once per week, ~24h before lock) ──
+async function maybeNotifyLineupDeadline(db, leagueCode) {
+  const code = leagueCode.toUpperCase();
+  const lgSnap = await db.ref(`leagues/${code}/season`).once("value");
+  const season = lgSnap.val();
+  if (!season) return;
+
+  const weekStartTime = season.weekStartTime;
+  const week = season.week;
+  if (!weekStartTime || !week) return;
+
+  const now = Date.now();
+  const msUntilLock = weekStartTime - now;
+  const WINDOW_MS = 24 * 60 * 60 * 1000; // 24h
+
+  // Only send if within the 24h window before lock (but not after lock)
+  if (msUntilLock <= 0 || msUntilLock > WINDOW_MS) return;
+
+  // Only send once per week — check the stored flag
+  if (season.lineupDeadlineNotifiedWeek === week) return;
+
+  // Mark as sent before firing so concurrent runs don't double-send
+  await db.ref(`leagues/${code}/season/lineupDeadlineNotifiedWeek`).set(week);
+
+  const appUrl = process.env.VERCEL_APP_URL || "https://your-app.vercel.app";
+  await fetch(`${appUrl}/api/notify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type: "lineup_deadline", leagueCode: code, week, weekStartTime }),
+  });
+}
+
 // ── Auto-process waiver claims for one league ─────────────────
 async function processWaivers(db, leagueCode) {
   const code = leagueCode.toUpperCase();
@@ -689,6 +721,11 @@ module.exports = async function handler(req, res) {
         if (waiverResult) log.push(`League ${code} waivers: ${waiverResult.length} approved`);
       } catch (e) {
         log.push(`League ${code} waivers failed: ${e.message}`);
+      }
+      try {
+        await maybeNotifyLineupDeadline(db, code);
+      } catch (e) {
+        log.push(`League ${code} lineup deadline notify failed: ${e.message}`);
       }
     }
 

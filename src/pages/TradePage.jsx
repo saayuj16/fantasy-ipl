@@ -199,6 +199,20 @@ export function TradePage({ leagueCode }) {
         message: message.trim() || null,
       });
       setStatus("✓ Trade proposal sent!");
+      // Send email notification (best-effort, don't block UI)
+      fetch("/api/notify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "trade_offer",
+          leagueCode,
+          fromTeam: mySlot,
+          toTeam: targetTeam,
+          offeredNames:   [...offeredIds].map(id => playerMap[String(id)]?.name).filter(Boolean),
+          requestedNames: [...requestedIds].map(id => playerMap[String(id)]?.name).filter(Boolean),
+          message: message.trim() || null,
+        }),
+      }).catch(() => {});
       setOfferedIds(new Set()); setRequestedIds(new Set()); setMessage(""); setView("my");
     } catch (e) { setStatus("Failed: " + e.message); }
   };
