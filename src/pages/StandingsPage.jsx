@@ -119,15 +119,6 @@ export function StandingsPage({ leagueCode }) {
                 const isLastPlayoff = r.rank === playoffLine;
                 return (
                   <React.Fragment key={r.team}>
-                    {isLastPlayoff && idx < rows.length - 1 && (
-                      <tr>
-                        <td colSpan={10} style={{ padding: "2px 12px" }}>
-                          <div style={{ borderBottom: "1px dashed rgba(245,166,35,0.3)", fontSize: 9, color: "var(--gold)", textAlign: "center", letterSpacing: "0.1em" }}>
-                            ── PLAYOFF LINE ──
-                          </div>
-                        </td>
-                      </tr>
-                    )}
                     <tr style={{ opacity: inPlayoffs ? 1 : 0.65 }}>
                       <td>
                         <div className={`rank-badge ${r.rank <= 3 ? `rank-${r.rank}` : ""}`}>
@@ -176,6 +167,15 @@ export function StandingsPage({ leagueCode }) {
                         }
                       </td>
                     </tr>
+                    {isLastPlayoff && idx < rows.length - 1 && (
+                      <tr>
+                        <td colSpan={10} style={{ padding: "2px 12px" }}>
+                          <div style={{ borderBottom: "1px dashed rgba(245,166,35,0.3)", fontSize: 9, color: "var(--gold)", textAlign: "center", letterSpacing: "0.1em" }}>
+                            ── PLAYOFF LINE ──
+                          </div>
+                        </td>
+                      </tr>
+                    )}
                   </React.Fragment>
                 );
               })}
