@@ -6,7 +6,8 @@ import { onValue, ref } from "firebase/database";
 const EMPTY_OBJ = {};
 
 function computeRows(league) {
-  const schedule = league?.season?.schedule || EMPTY_OBJ;
+  const schedule    = league?.season?.schedule || EMPTY_OBJ;
+  const currentWeek = Number(league?.season?.week || 1);
   const map = new Map();
 
   const ensure = (team) => {
@@ -19,6 +20,7 @@ function computeRows(league) {
 
   Object.keys(schedule).map(Number).sort((a, b) => a - b).forEach(wk => {
     const week = schedule[String(wk)];
+    const isComplete = wk < currentWeek; // only finalize W/L for past weeks
     (week?.matchups || []).forEach(m => {
       const home = m.home ?? null;
       const away = m.away ?? null;
@@ -27,9 +29,12 @@ function computeRows(league) {
       if (!a || !b) return;
       const hp = Number(m.homePoints), ap = Number(m.awayPoints);
       if (!Number.isFinite(hp) || !Number.isFinite(ap)) return;
-      a.played++; b.played++;
+      // Always accumulate PF/PA so the scoreboard shows live points
       a.pf += hp; a.pa += ap;
       b.pf += ap; b.pa += hp;
+      // Only count W/L/T and games played when the week is over
+      if (!isComplete) return;
+      a.played++; b.played++;
       if (hp > ap) {
         a.wins++;  b.losses++;
         a.streak = a.streakType === "W" ? a.streak + 1 : 1; a.streakType = "W";
