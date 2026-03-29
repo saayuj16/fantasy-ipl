@@ -493,6 +493,113 @@ async function processLeague(db, leagueCode, matchesData) {
   };
 }
 
+// ── Auto-process waiver claims for one league ─────────────────
+async function processWaivers(db, leagueCode) {
+  const code = leagueCode.toUpperCase();
+  const [lgSnap, roomSnap] = await Promise.all([
+    db.ref(`leagues/${code}`).once("value"),
+    db.ref(`rooms/${code}`).once("value"),
+  ]);
+  const league = lgSnap.val();
+  const room   = roomSnap.val();
+  if (!league || !room) return null;
+
+  const rawClaims = league?.season?.waiverClaims || {};
+  const pending = Object.entries(rawClaims)
+    .filter(([, c]) => c.status === "pending")
+    .map(([id, c]) => ({ id, ...c }));
+  if (!pending.length) return null;
+
+  // Priority order: worst record first, then by waiverOrder number
+  const schedule    = league?.season?.schedule || {};
+  const currentWeek = Number(league?.season?.week || 1);
+  const waiverOrder = league?.season?.waiverOrder || {};
+  const recordMap   = {};
+  Object.keys(schedule).map(Number).filter(w => w < currentWeek).forEach(wk => {
+    (schedule[String(wk)]?.matchups || []).forEach(m => {
+      const hp = Number(m.homePoints), ap = Number(m.awayPoints);
+      if (!Number.isFinite(hp) || !Number.isFinite(ap)) return;
+      [m.home, m.away].forEach(t => { if (t && !recordMap[t]) recordMap[t] = { wins: 0, losses: 0 }; });
+      if (hp > ap) { recordMap[m.home].wins++; recordMap[m.away].losses++; }
+      else if (ap > hp) { recordMap[m.away].wins++; recordMap[m.home].losses++; }
+    });
+  });
+  const allTeams = (room.teams || []).map(t => t.name);
+  allTeams.forEach(t => { if (!recordMap[t]) recordMap[t] = { wins: 0, losses: 0 }; });
+  const priority = allTeams.slice().sort((a, b) => {
+    const wa = recordMap[a]?.wins ?? 0, wb = recordMap[b]?.wins ?? 0;
+    if (wa !== wb) return wa - wb; // fewer wins = higher priority
+    return (waiverOrder[a] ?? 999) - (waiverOrder[b] ?? 999);
+  });
+
+  pending.sort((a, b) => {
+    const pa = priority.indexOf(a.teamName), pb = priority.indexOf(b.teamName);
+    return pa !== pb ? pa - pb : a.submittedAt - b.submittedAt;
+  });
+
+  const playerMap        = room.players || {};
+  const teams            = room.teams   || [];
+  const addedThisRun     = new Set();
+  const teamClaimedThisRun = new Set();
+  const dbUpdates        = {};
+  const results          = [];
+
+  for (const claim of pending) {
+    const { id, teamName, addPlayerId, dropPlayerId } = claim;
+    const team = teams.find(t => t.name === teamName);
+    if (!team) { dbUpdates[`leagues/${code}/season/waiverClaims/${id}/status`] = "rejected_no_team"; continue; }
+
+    const squad    = [...(team.squadIds || [])].map(String);
+    const addIdStr = String(addPlayerId);
+    const addPlayer = playerMap[addIdStr];
+
+    if (addedThisRun.has(addIdStr))       { dbUpdates[`leagues/${code}/season/waiverClaims/${id}/status`] = "rejected_claimed"; continue; }
+    if (teamClaimedThisRun.has(teamName)) { dbUpdates[`leagues/${code}/season/waiverClaims/${id}/status`] = "rejected_one_per_window"; continue; }
+    if (teams.some(t => (t.squadIds || []).map(String).includes(addIdStr))) {
+      dbUpdates[`leagues/${code}/season/waiverClaims/${id}/status`] = "rejected_owned"; continue;
+    }
+
+    const dropIdStr = dropPlayerId ? String(dropPlayerId) : null;
+    if (squad.length >= 15 && !dropIdStr) { dbUpdates[`leagues/${code}/season/waiverClaims/${id}/status`] = "rejected_squad_full"; continue; }
+    if (dropIdStr && !squad.includes(dropIdStr)) { dbUpdates[`leagues/${code}/season/waiverClaims/${id}/status`] = "rejected_bad_drop"; continue; }
+
+    // Execute claim
+    const newSquad = squad.filter(i => i !== dropIdStr);
+    newSquad.push(addIdStr);
+    const teamIdx = teams.findIndex(t => t.name === teamName);
+    dbUpdates[`rooms/${code}/teams/${teamIdx}/squadIds`] = newSquad.map(Number);
+    if (addPlayer) dbUpdates[`rooms/${code}/players/${addIdStr}`] = { ...addPlayer, drafted: true, owner: teamName };
+    dbUpdates[`leagues/${code}/season/waiverClaims/${id}/status`]      = "approved";
+    dbUpdates[`leagues/${code}/season/waiverClaims/${id}/processedAt`] = Date.now();
+
+    addedThisRun.add(addIdStr);
+    teamClaimedThisRun.add(teamName);
+    results.push({ teamName, add: addPlayer?.name, drop: dropIdStr });
+    // Update team object in memory so subsequent claims see the new squad
+    team.squadIds = newSquad.map(Number);
+  }
+
+  // Rotate priority: successful claimers go to the back
+  let idx = 0;
+  const newOrder = {};
+  for (const t of priority) { if (!teamClaimedThisRun.has(t)) newOrder[t] = idx++; }
+  for (const t of priority) { if (teamClaimedThisRun.has(t))  newOrder[t] = idx++; }
+  dbUpdates[`leagues/${code}/season/waiverOrder`]         = newOrder;
+  dbUpdates[`leagues/${code}/season/lastWaiverProcessed`] = Date.now();
+
+  await db.ref().update(dbUpdates);
+
+  if (results.length) {
+    await db.ref(`leagues/${code}/activity`).push().set({
+      type: "waiver",
+      text: `Waivers processed: ${results.map(r => `${r.teamName} +${r.add}`).join(", ")}`,
+      at: Date.now(),
+    });
+  }
+
+  return results.length ? results : null;
+}
+
 // ── Main handler ──────────────────────────────────────────────
 module.exports = async function handler(req, res) {
   // Verify cron secret so only Vercel can call this
@@ -568,14 +675,20 @@ module.exports = async function handler(req, res) {
     const activeCodes = Object.keys(leagues).filter(k => leagues[k]?.phase === "season");
     log.push(`Processing ${activeCodes.length} active leagues`);
 
-    // 4. Process each league
+    // 4. Process each league — scores + waivers
     const results = [];
     for (const code of activeCodes) {
       try {
         const result = await processLeague(db, code, matchesData);
         if (result) results.push(result);
       } catch (e) {
-        log.push(`League ${code} failed: ${e.message}`);
+        log.push(`League ${code} score failed: ${e.message}`);
+      }
+      try {
+        const waiverResult = await processWaivers(db, code);
+        if (waiverResult) log.push(`League ${code} waivers: ${waiverResult.length} approved`);
+      } catch (e) {
+        log.push(`League ${code} waivers failed: ${e.message}`);
       }
     }
 
