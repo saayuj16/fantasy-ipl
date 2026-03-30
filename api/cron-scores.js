@@ -169,6 +169,8 @@ async function getLiveIPLMatches(log = []) {
     apiFetch("/matches/v1/live"),
     apiFetch("/matches/v1/recent"),
   ]);
+  log.push(`live API: ${liveData.status}${liveData.reason ? " err=" + liveData.reason?.message : ""}`);
+  log.push(`recent API: ${recentData.status}${recentData.reason ? " err=" + recentData.reason?.message : ""}`);
   if (liveData.status   === "fulfilled") addFromData(liveData.value, "live");
   if (recentData.status === "fulfilled") addFromData(recentData.value, "recent");
 
