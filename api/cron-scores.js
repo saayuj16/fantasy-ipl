@@ -137,14 +137,16 @@ async function apiFetch(path) {
   return res.json();
 }
 
-async function getLiveIPLMatches() {
+async function getLiveIPLMatches(log = []) {
   const matches = [];
   const seen = new Set();
 
-  const addFromData = (data) => {
+  const addFromData = (data, source) => {
+    const allSeries = [];
     for (const type of data?.typeMatches || []) {
       for (const series of type?.seriesMatches || []) {
         const name = series?.seriesAdWrapper?.seriesName || "";
+        allSeries.push(name);
         if (!name.toLowerCase().includes("ipl") && !name.toLowerCase().includes("indian premier")) continue;
         for (const m of series?.seriesAdWrapper?.matches || []) {
           const info = m.matchInfo;
@@ -159,6 +161,7 @@ async function getLiveIPLMatches() {
         }
       }
     }
+    log.push(`[${source}] series: ${allSeries.slice(0, 5).join(" | ") || "none"}`);
   };
 
   // Check both live and recent — innings breaks move matches to recent
@@ -166,8 +169,8 @@ async function getLiveIPLMatches() {
     apiFetch("/matches/v1/live"),
     apiFetch("/matches/v1/recent"),
   ]);
-  if (liveData.status   === "fulfilled") addFromData(liveData.value);
-  if (recentData.status === "fulfilled") addFromData(recentData.value);
+  if (liveData.status   === "fulfilled") addFromData(liveData.value, "live");
+  if (recentData.status === "fulfilled") addFromData(recentData.value, "recent");
 
   return matches;
 }
@@ -673,7 +676,7 @@ module.exports = async function handler(req, res) {
       liveMatches = [{ matchId: String(manualMatchId), team1: t1, team2: t2 }];
       log.push(`Manual match ID override: ${manualMatchId}`);
     } else {
-      liveMatches = await getLiveIPLMatches();
+      liveMatches = await getLiveIPLMatches(log);
       log.push(`Found ${liveMatches.length} live IPL matches`);
     }
 
