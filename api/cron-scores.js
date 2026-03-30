@@ -252,8 +252,8 @@ function matchPlayerName(apiName, players) {
   if (!apiName) return null;
   const api = apiName.toLowerCase().trim();
 
-  // Exact
-  const exact = players.find(p => p.name.toLowerCase() === api);
+  // Exact (also checks apiName alias for alternate spellings, e.g. Cricbuzz vs display name)
+  const exact = players.find(p => p.name.toLowerCase() === api || (p.apiName && p.apiName.toLowerCase() === api));
   if (exact) return exact;
 
   // Last name
