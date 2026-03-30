@@ -45,7 +45,7 @@ function PlayerScoreRow({ player, pts, isCaptain, isVC, isStarter, multiplier })
 const ROLE_ORDER = { WK: 0, BAT: 1, ALR: 2, BOWL: 3 };
 const byRole = (a, b) => (ROLE_ORDER[a.role] ?? 4) - (ROLE_ORDER[b.role] ?? 4);
 
-function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squadIds, playerMap, playerPoints, isMe }) {
+function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squadIds, playerMap, playerPoints, isMe, week }) {
   const captainId = lineup?.captainId ? String(lineup.captainId) : null;
   const vcId      = lineup?.vcId      ? String(lineup.vcId)      : null;
 
@@ -61,15 +61,17 @@ function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squ
   [starterIds, playerMap]);
 
   const benchPlayers = useMemo(() => {
-    if (lineup?.bench?.length) {
-      // Use the saved bench snapshot for this week
-      return lineup.bench.map(id => playerMap[String(id)]).filter(Boolean).sort(byRole);
-    }
-    // Fallback: current squad minus starters (for current week before bench is saved)
+    // Show current squad members who aren't starters, excluding players
+    // acquired via waiver after this week.
     return (squadIds || []).map(String)
-      .filter(id => !starterIds.has(id))
+      .filter(id => {
+        if (starterIds.has(id)) return false;
+        const p = playerMap[id];
+        if (p?.acquiredWeek && p.acquiredWeek > week) return false;
+        return true;
+      })
       .map(id => playerMap[id]).filter(Boolean).sort(byRole);
-  }, [lineup, squadIds, starterIds, playerMap]);
+  }, [squadIds, starterIds, playerMap, week]);
 
   const total = useMemo(() => {
     let t = 0;
@@ -321,6 +323,7 @@ export function MatchupPage({ leagueCode }) {
               playerMap={playerMap}
               playerPoints={playerPoints}
               isMe={viewHome === mySlot}
+              week={week}
             />
             <TeamColumn
               slotId={viewAway}
@@ -330,6 +333,7 @@ export function MatchupPage({ leagueCode }) {
               playerMap={playerMap}
               playerPoints={playerPoints}
               isMe={viewAway === mySlot}
+              week={week}
             />
           </div>
         </>
