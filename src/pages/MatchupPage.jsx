@@ -50,15 +50,15 @@ function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squ
   const vcId      = lineup?.vcId      ? String(lineup.vcId)      : null;
   const starters  = useMemo(() => new Set((lineup?.starters || []).map(String)), [lineup]);
 
-  // Get players from squadIds (full roster), fall back to starters from lineup
+  // Merge current squad with saved lineup starters so dropped players still
+  // appear in weeks where they were already slotted.
   const rosterIds = useMemo(() => {
-    if (squadIds?.length) return squadIds.map(String);
-    // Fall back to starters + any slot assignment values
-    const fromLineup = [
+    const ids = new Set([
+      ...(squadIds || []).map(String),
       ...(lineup?.starters || []).map(String),
       ...Object.values(lineup?.slotAssignments || {}).map(String),
-    ];
-    return [...new Set(fromLineup)];
+    ]);
+    return [...ids];
   }, [squadIds, lineup]);
 
   const rosterPlayers = useMemo(() =>
