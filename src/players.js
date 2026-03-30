@@ -205,7 +205,7 @@ export const players = [
   { id: 175, name: "Yashasvi Jaiswal",     role: "BAT",  team: "RR",   drafted: false },
   { id: 176, name: "Riyan Parag",          role: "ALR",  team: "RR",   drafted: false },
   { id: 177, name: "Jofra Archer",         role: "BOWL", team: "RR",   drafted: false },
-  { id: 178, name: "Vaibhav Suryavanshi",  role: "BAT",  team: "RR",   drafted: false, apiName: "Vaibhav Sooryavanshi" },
+  { id: 178, name: "Vaibhav Sooryavanshi", role: "BAT",  team: "RR",   drafted: false },
   { id: 179, name: "Dhruv Jurel",          role: "WK",   team: "RR",   drafted: false },
   { id: 180, name: "Sam Curran",           role: "ALR",  team: "RR",   drafted: false },
   { id: 181, name: "Ravindra Jadeja",      role: "ALR",  team: "RR",   drafted: false },
