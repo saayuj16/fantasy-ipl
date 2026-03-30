@@ -138,22 +138,37 @@ async function apiFetch(path) {
 }
 
 async function getLiveIPLMatches() {
-  const data = await apiFetch("/matches/v1/live");
   const matches = [];
-  for (const type of data?.typeMatches || []) {
-    for (const series of type?.seriesMatches || []) {
-      const name = series?.seriesAdWrapper?.seriesName || "";
-      if (!name.toLowerCase().includes("ipl") && !name.toLowerCase().includes("indian premier")) continue;
-      for (const m of series?.seriesAdWrapper?.matches || []) {
-        const info = m.matchInfo;
-        matches.push({
-          matchId: info?.matchId,
-          team1:   info?.team1?.teamSName || info?.team1?.teamName || "",
-          team2:   info?.team2?.teamSName || info?.team2?.teamName || "",
-        });
+  const seen = new Set();
+
+  const addFromData = (data) => {
+    for (const type of data?.typeMatches || []) {
+      for (const series of type?.seriesMatches || []) {
+        const name = series?.seriesAdWrapper?.seriesName || "";
+        if (!name.toLowerCase().includes("ipl") && !name.toLowerCase().includes("indian premier")) continue;
+        for (const m of series?.seriesAdWrapper?.matches || []) {
+          const info = m.matchInfo;
+          const id = String(info?.matchId);
+          if (seen.has(id)) continue;
+          seen.add(id);
+          matches.push({
+            matchId: id,
+            team1:   info?.team1?.teamSName || info?.team1?.teamName || "",
+            team2:   info?.team2?.teamSName || info?.team2?.teamName || "",
+          });
+        }
       }
     }
-  }
+  };
+
+  // Check both live and recent — innings breaks move matches to recent
+  const [liveData, recentData] = await Promise.allSettled([
+    apiFetch("/matches/v1/live"),
+    apiFetch("/matches/v1/recent"),
+  ]);
+  if (liveData.status   === "fulfilled") addFromData(liveData.value);
+  if (recentData.status === "fulfilled") addFromData(recentData.value);
+
   return matches;
 }
 
