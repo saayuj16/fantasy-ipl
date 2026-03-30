@@ -100,7 +100,7 @@ export const players = [
   { id: 78,  name: "Rinku Singh",          role: "BAT",  team: "KKR",  drafted: false },
   { id: 79,  name: "Harshit Rana",         role: "BOWL", team: "KKR",  drafted: false },
   { id: 80,  name: "Vaibhav Arora",        role: "BOWL", team: "KKR",  drafted: false },
-  { id: 81,  name: "Angkrish Raghuvanshi", role: "BAT",  team: "KKR",  drafted: false }, // batter
+  { id: 81,  name: "Angkrish Raghuvanshi", role: "WK",   team: "KKR",  drafted: false }, // wicket-keeper
   { id: 82,  name: "Ramandeep Singh",      role: "ALR",  team: "KKR",  drafted: false }, // ALR
   { id: 83,  name: "Rovman Powell",        role: "BAT",  team: "KKR",  drafted: false },
   { id: 84,  name: "Ajinkya Rahane",       role: "BAT",  team: "KKR",  drafted: false },
