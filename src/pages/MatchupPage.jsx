@@ -48,30 +48,30 @@ const byRole = (a, b) => (ROLE_ORDER[a.role] ?? 4) - (ROLE_ORDER[b.role] ?? 4);
 function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squadIds, playerMap, playerPoints, isMe, week }) {
   const captainId = lineup?.captainId ? String(lineup.captainId) : null;
   const vcId      = lineup?.vcId      ? String(lineup.vcId)      : null;
+  const starters  = useMemo(() => new Set((lineup?.starters || []).map(String)), [lineup]);
 
-  // Starters: use saved lineup starters (includes dropped players slotted that week).
-  // Bench: use saved lineup.bench if available (exact snapshot), otherwise fall back
-  // to current squad minus starters (for current/future weeks with no saved bench).
-  const starterIds = useMemo(() =>
-    new Set((lineup?.starters || []).map(String)),
-  [lineup]);
-
-  const starterPlayers = useMemo(() =>
-    [...starterIds].map(id => playerMap[id]).filter(Boolean).sort(byRole),
-  [starterIds, playerMap]);
-
-  const benchPlayers = useMemo(() => {
-    // Show current squad members who aren't starters, excluding players
-    // acquired via waiver after this week.
-    return (squadIds || []).map(String)
-      .filter(id => {
-        if (starterIds.has(id)) return false;
+  // Merge current squad with saved lineup starters so dropped players still
+  // appear in weeks where they were already slotted. Exclude players picked
+  // up via waiver after this week (they shouldn't appear in past weeks).
+  const rosterIds = useMemo(() => {
+    const ids = new Set([
+      ...(squadIds || []).map(String).filter(id => {
         const p = playerMap[id];
-        if (p?.acquiredWeek && p.acquiredWeek > week) return false;
-        return true;
-      })
-      .map(id => playerMap[id]).filter(Boolean).sort(byRole);
-  }, [squadIds, starterIds, playerMap, week]);
+        return !p?.acquiredWeek || p.acquiredWeek <= week;
+      }),
+      ...(lineup?.starters || []).map(String),
+      ...Object.values(lineup?.slotAssignments || {}).map(String),
+    ]);
+    return [...ids];
+  }, [squadIds, lineup, playerMap, week]);
+
+  const rosterPlayers = useMemo(() =>
+    rosterIds.map(id => playerMap[id]).filter(Boolean),
+    [rosterIds, playerMap]
+  );
+
+  const starterPlayers = rosterPlayers.filter(p => starters.has(String(p.id))).sort(byRole);
+  const benchPlayers   = rosterPlayers.filter(p => !starters.has(String(p.id))).sort(byRole);
 
   const total = useMemo(() => {
     let t = 0;
