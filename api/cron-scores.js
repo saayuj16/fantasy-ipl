@@ -147,7 +147,9 @@ async function getLiveIPLMatches(log = []) {
       for (const series of type?.seriesMatches || []) {
         const name = series?.seriesAdWrapper?.seriesName || "";
         allSeries.push(name);
-        if (!name.toLowerCase().includes("ipl") && !name.toLowerCase().includes("indian premier")) continue;
+        // Accept any series with "ipl", "indian premier", or "tata" (sponsor prefix)
+        const n = name.toLowerCase();
+        if (!n.includes("ipl") && !n.includes("indian premier") && !n.includes("tata")) continue;
         for (const m of series?.seriesAdWrapper?.matches || []) {
           const info = m.matchInfo;
           const id = String(info?.matchId);
@@ -161,7 +163,7 @@ async function getLiveIPLMatches(log = []) {
         }
       }
     }
-    log.push(`[${source}] series: ${allSeries.slice(0, 5).join(" | ") || "none"}`);
+    log.push(`[${source}] series: ${allSeries.slice(0, 8).join(" | ") || "none"}`);
   };
 
   // Check both live and recent — innings breaks move matches to recent
