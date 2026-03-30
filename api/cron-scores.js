@@ -247,13 +247,20 @@ function parseScorecardStats(scorecard) {
   return stats;
 }
 
+// Known Cricbuzz spelling differences → our stored name
+const CRICBUZZ_NAME_ALIASES = {
+  "vaibhav sooryavanshi": "vaibhav suryavanshi",
+};
+
 // Fuzzy match API name → our player object
 function matchPlayerName(apiName, players) {
   if (!apiName) return null;
-  const api = apiName.toLowerCase().trim();
+  const raw = apiName.toLowerCase().trim();
+  // Normalise through alias map so Cricbuzz spellings match our stored names
+  const api = CRICBUZZ_NAME_ALIASES[raw] || raw;
 
-  // Exact (also checks apiName alias for alternate spellings, e.g. Cricbuzz vs display name)
-  const exact = players.find(p => p.name.toLowerCase() === api || (p.apiName && p.apiName.toLowerCase() === api));
+  // Exact
+  const exact = players.find(p => p.name.toLowerCase() === api);
   if (exact) return exact;
 
   // Last name
