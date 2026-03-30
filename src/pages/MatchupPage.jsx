@@ -45,33 +45,31 @@ function PlayerScoreRow({ player, pts, isCaptain, isVC, isStarter, multiplier })
 const ROLE_ORDER = { WK: 0, BAT: 1, ALR: 2, BOWL: 3 };
 const byRole = (a, b) => (ROLE_ORDER[a.role] ?? 4) - (ROLE_ORDER[b.role] ?? 4);
 
-function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squadIds, playerMap, playerPoints, isMe, week }) {
+function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squadIds, playerMap, playerPoints, isMe }) {
   const captainId = lineup?.captainId ? String(lineup.captainId) : null;
   const vcId      = lineup?.vcId      ? String(lineup.vcId)      : null;
-  const starters  = useMemo(() => new Set((lineup?.starters || []).map(String)), [lineup]);
 
-  // Merge current squad with saved lineup starters so dropped players still
-  // appear in weeks where they were already slotted. Exclude players picked
-  // up via waiver after this week (they shouldn't appear in past weeks).
-  const rosterIds = useMemo(() => {
-    const ids = new Set([
-      ...(squadIds || []).map(String).filter(id => {
-        const p = playerMap[id];
-        return !p?.acquiredWeek || p.acquiredWeek <= week;
-      }),
-      ...(lineup?.starters || []).map(String),
-      ...Object.values(lineup?.slotAssignments || {}).map(String),
-    ]);
-    return [...ids];
-  }, [squadIds, lineup, playerMap, week]);
+  // Starters: use saved lineup starters (includes dropped players slotted that week).
+  // Bench: use saved lineup.bench if available (exact snapshot), otherwise fall back
+  // to current squad minus starters (for current/future weeks with no saved bench).
+  const starterIds = useMemo(() =>
+    new Set((lineup?.starters || []).map(String)),
+  [lineup]);
 
-  const rosterPlayers = useMemo(() =>
-    rosterIds.map(id => playerMap[id]).filter(Boolean),
-    [rosterIds, playerMap]
-  );
+  const starterPlayers = useMemo(() =>
+    [...starterIds].map(id => playerMap[id]).filter(Boolean).sort(byRole),
+  [starterIds, playerMap]);
 
-  const starterPlayers = rosterPlayers.filter(p => starters.has(String(p.id))).sort(byRole);
-  const benchPlayers   = rosterPlayers.filter(p => !starters.has(String(p.id))).sort(byRole);
+  const benchPlayers = useMemo(() => {
+    if (lineup?.bench?.length) {
+      // Use the saved bench snapshot for this week
+      return lineup.bench.map(id => playerMap[String(id)]).filter(Boolean).sort(byRole);
+    }
+    // Fallback: current squad minus starters (for current week before bench is saved)
+    return (squadIds || []).map(String)
+      .filter(id => !starterIds.has(id))
+      .map(id => playerMap[id]).filter(Boolean).sort(byRole);
+  }, [lineup, squadIds, starterIds, playerMap]);
 
   const total = useMemo(() => {
     let t = 0;
@@ -323,7 +321,6 @@ export function MatchupPage({ leagueCode }) {
               playerMap={playerMap}
               playerPoints={playerPoints}
               isMe={viewHome === mySlot}
-              week={week}
             />
             <TeamColumn
               slotId={viewAway}
@@ -333,7 +330,6 @@ export function MatchupPage({ leagueCode }) {
               playerMap={playerMap}
               playerPoints={playerPoints}
               isMe={viewAway === mySlot}
-              week={week}
             />
           </div>
         </>
