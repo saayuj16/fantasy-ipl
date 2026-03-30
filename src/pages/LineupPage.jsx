@@ -313,11 +313,7 @@ export function LineupPage({ leagueCode }) {
     return team.squadIds.map(id => pm[String(id)]).filter(Boolean);
   }, [mySlot, room]);
 
-  const playerMap = useMemo(() => {
-    const m = {};
-    myRoster.forEach(p => { m[String(p.id)] = p; });
-    return m;
-  }, [myRoster]);
+  const playerMap = useMemo(() => room?.players || {}, [room?.players]);
 
   // Live points for this week (for showing in lineup table)
   const playerPointsThisWeek = useMemo(() =>
