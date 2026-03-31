@@ -249,7 +249,8 @@ function parseScorecardStats(scorecard) {
 
 // Known Cricbuzz spelling differences → our stored name
 const CRICBUZZ_NAME_ALIASES = {
-  "vaibhav sooryavanshi": "vaibhav suryavanshi",
+  "vaibhav sooryavanshi":  "vaibhav suryavanshi",
+  "varun chakravarthy":    "varun chakaravarthy",
 };
 
 // Fuzzy match API name → our player object

@@ -96,7 +96,7 @@ export const players = [
 
   // ── KKR ──────────────────────────────────────────────────────
   { id: 76,  name: "Sunil Narine",         role: "ALR",  team: "KKR",  drafted: false },
-  { id: 77,  name: "Varun Chakravarthy",   role: "BOWL", team: "KKR",  drafted: false },
+  { id: 77,  name: "Varun Chakaravarthy",  role: "BOWL", team: "KKR",  drafted: false },
   { id: 78,  name: "Rinku Singh",          role: "BAT",  team: "KKR",  drafted: false },
   { id: 79,  name: "Harshit Rana",         role: "BOWL", team: "KKR",  drafted: false },
   { id: 80,  name: "Vaibhav Arora",        role: "BOWL", team: "KKR",  drafted: false },
