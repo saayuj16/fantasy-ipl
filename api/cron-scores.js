@@ -436,7 +436,35 @@ async function processLeague(db, leagueCode, matchesData) {
       else if (player.team === matchData.awayTeam) week = matchData.awayWeek;
       else                                          week = getCurrentWeek();
       if (!newStatsByWeek[week]) newStatsByWeek[week] = {};
-      newStatsByWeek[week][pid] = stat;
+      if (newStatsByWeek[week][pid]) {
+        // Merge: a player can appear under multiple name keys (batting row vs fielding credit).
+        // Add numeric fields rather than overwriting so neither entry erases the other.
+        const ex = newStatsByWeek[week][pid];
+        newStatsByWeek[week][pid] = {
+          bat: {
+            runs:  Math.max(ex.bat?.runs  ?? 0, stat.bat?.runs  ?? 0),
+            balls: Math.max(ex.bat?.balls ?? 0, stat.bat?.balls ?? 0),
+            fours: Math.max(ex.bat?.fours ?? 0, stat.bat?.fours ?? 0),
+            sixes: Math.max(ex.bat?.sixes ?? 0, stat.bat?.sixes ?? 0),
+            out:   (ex.bat?.out ?? false) || (stat.bat?.out ?? false),
+          },
+          bowl: {
+            overs:   Math.max(ex.bowl?.overs   ?? 0, stat.bowl?.overs   ?? 0),
+            runs:    Math.max(ex.bowl?.runs     ?? 0, stat.bowl?.runs    ?? 0),
+            wkts:    Math.max(ex.bowl?.wkts     ?? 0, stat.bowl?.wkts    ?? 0),
+            maidens: Math.max(ex.bowl?.maidens  ?? 0, stat.bowl?.maidens ?? 0),
+            dots:    Math.max(ex.bowl?.dots     ?? 0, stat.bowl?.dots    ?? 0),
+          },
+          fld: {
+            catches:      (ex.fld?.catches      ?? 0) + (stat.fld?.catches      ?? 0),
+            stumpings:    (ex.fld?.stumpings    ?? 0) + (stat.fld?.stumpings    ?? 0),
+            runoutDirect: (ex.fld?.runoutDirect ?? 0) + (stat.fld?.runoutDirect ?? 0),
+            runoutAssist: (ex.fld?.runoutAssist ?? 0) + (stat.fld?.runoutAssist ?? 0),
+          },
+        };
+      } else {
+        newStatsByWeek[week][pid] = stat;
+      }
     }
   }
 
