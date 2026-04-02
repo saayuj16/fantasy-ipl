@@ -122,6 +122,54 @@ function calcPlayerPoints(stat) {
   return Math.max(RULES.caps.minPoints, Math.round(pts));
 }
 
+// ── Server-side auto-lineup (mirrors LineupPage.jsx logic) ────
+// 1 WK · 3 BAT · 3 BOWL · 2 ALR · 2 FLEX
+const SLOT_DEFINITIONS = [
+  { id: "wk1",   eligible: ["WK"]                             },
+  { id: "bat1",  eligible: ["BAT", "WK"]                      },
+  { id: "bat2",  eligible: ["BAT", "WK"]                      },
+  { id: "bat3",  eligible: ["BAT", "WK"]                      },
+  { id: "bowl1", eligible: ["BOWL"]                            },
+  { id: "bowl2", eligible: ["BOWL"]                            },
+  { id: "bowl3", eligible: ["BOWL"]                            },
+  { id: "ar1",   eligible: ["ALR", "ALLROUND"]                 },
+  { id: "ar2",   eligible: ["ALR", "ALLROUND"]                 },
+  { id: "flex1", eligible: ["BAT","BOWL","ALR","ALLROUND","WK"] },
+  { id: "flex2", eligible: ["BAT","BOWL","ALR","ALLROUND","WK"] },
+];
+
+function normaliseRole(role) {
+  if (!role) return "";
+  return role === "ALLROUND" ? "ALR" : role;
+}
+
+// Given an array of player objects ({ id, role, ... }), greedily fill all
+// 11 slots and return { slotAssignments, starters, captainId, vcId }.
+function autoFillLineup(players) {
+  const slotAssignments = {};
+  const used = new Set();
+  for (const slotDef of SLOT_DEFINITIONS) {
+    const candidate = players.find(p => {
+      if (used.has(String(p.id))) return false;
+      const role = normaliseRole(p.role);
+      return slotDef.eligible.includes(role) || slotDef.eligible.includes(p.role);
+    });
+    if (candidate) {
+      slotAssignments[slotDef.id] = String(candidate.id);
+      used.add(String(candidate.id));
+    }
+  }
+  const starters = Object.values(slotAssignments);
+  // Captain = first BAT/ALR starter; VC = second; fall back to any starter.
+  const batAlr = players.filter(p =>
+    starters.includes(String(p.id)) &&
+    (normaliseRole(p.role) === "BAT" || normaliseRole(p.role) === "ALR")
+  );
+  const captainId = batAlr[0] ? String(batAlr[0].id) : (starters[0] ?? null);
+  const vcId      = batAlr[1] ? String(batAlr[1].id) : (starters[1] ?? null);
+  return { slotAssignments, starters, captainId, vcId };
+}
+
 // ── Cricbuzz API helpers ───────────────────────────────────────
 const RAPIDAPI_KEY = process.env.RAPIDAPI_KEY;
 const BASE = "https://cricbuzz-cricket.p.rapidapi.com";
@@ -392,13 +440,26 @@ const IPL_SCHEDULE = [
 ];
 
 // Look up a fixture by team codes (try both home/away orderings).
-function findFixture(t1, t2) {
+// When teams play each other twice, uses currentWeek to pick the closest fixture.
+function findFixture(t1, t2, currentWeek = null) {
   if (!t1 || !t2) return null;
   const s1 = t1.toUpperCase().trim();
   const s2 = t2.toUpperCase().trim();
-  return IPL_SCHEDULE.find(f =>
+  const candidates = IPL_SCHEDULE.filter(f =>
     (f.home === s1 && f.away === s2) || (f.home === s2 && f.away === s1)
-  ) || null;
+  );
+  if (!candidates.length) return null;
+  if (candidates.length === 1) return candidates[0];
+  // Teams play each other twice — pick the fixture whose game numbers are
+  // closest to the current fantasy week so we route to the right week.
+  if (currentWeek != null) {
+    return candidates.reduce((best, f) => {
+      const fAvg    = (f.homeGame + f.awayGame) / 2;
+      const bestAvg = (best.homeGame + best.awayGame) / 2;
+      return Math.abs(fAvg - currentWeek) < Math.abs(bestAvg - currentWeek) ? f : best;
+    });
+  }
+  return candidates[0];
 }
 
 // ── Core processing for one league ────────────────────────────
@@ -420,7 +481,6 @@ async function processLeague(db, leagueCode, matchesData) {
   const allPlayers = Object.values(playerMap);
 
   // Route each player's stats to their correct fantasy week based on their IPL team.
-  // Falls back to getCurrentWeek() if the player's team isn't matched.
   const newStatsByWeek = {}; // week → { pid: stat }
   let totalApiNames = 0, totalMatched = 0;
   const unmatchedNames = [];
@@ -434,7 +494,7 @@ async function processLeague(db, leagueCode, matchesData) {
       let week;
       if (player.team === matchData.homeTeam)      week = matchData.homeWeek;
       else if (player.team === matchData.awayTeam) week = matchData.awayWeek;
-      else                                          week = getCurrentWeek();
+      else                                          continue; // team mismatch — skip rather than pollute current week
       if (!newStatsByWeek[week]) newStatsByWeek[week] = {};
       newStatsByWeek[week][pid] = stat;
     }
@@ -472,13 +532,64 @@ async function processLeague(db, leagueCode, matchesData) {
     }
 
     // Recompute team totals from merged points + this week's lineups.
+    // Auto-fill for any team that hasn't set a lineup yet.
     const lineupsSnap = await db.ref(`leagues/${code}/season/lineups/${week}`).once("value");
     const lineups     = lineupsSnap.val() || {};
     const teamTotals  = {};
-    for (const [teamName, lineup] of Object.entries(lineups)) {
-      const starters  = (lineup?.starters || []).map(String);
-      const captainId = lineup?.captainId ? String(lineup.captainId) : null;
-      const vcId      = lineup?.vcId      ? String(lineup.vcId)      : null;
+
+    // Build a map of all teams and their squads from room.teams so we can
+    // auto-fill for any team whose lineup is missing or empty.
+    const teamSquadMap = {};
+    for (const t of (room.teams || [])) {
+      if (t.name) teamSquadMap[t.name] = (t.squadIds || []).map(String);
+    }
+
+    for (const teamName of Object.keys(teamSquadMap)) {
+      const saved = lineups[teamName];
+      const hasLineup = saved?.starters?.length > 0;
+
+      let starters, captainId, vcId;
+      if (hasLineup) {
+        starters  = saved.starters.map(String);
+        captainId = saved.captainId ? String(saved.captainId) : null;
+        vcId      = saved.vcId      ? String(saved.vcId)      : null;
+      } else {
+        // Auto-fill from squad — carry forward from previous week if available.
+        const prevWeek = week - 1;
+        let prevLineup = null;
+        if (prevWeek >= 1) {
+          const prevSnap = await db.ref(`leagues/${code}/season/lineups/${prevWeek}/${teamName}`).once("value");
+          if (prevSnap.exists()) {
+            const prev = prevSnap.val();
+            if (prev?.starters?.length > 0) prevLineup = prev;
+          }
+        }
+
+        const squadIds = new Set(teamSquadMap[teamName]);
+        if (prevLineup) {
+          // Carry forward — keep only players still on roster.
+          starters  = (prevLineup.starters || []).map(String).filter(id => squadIds.has(id));
+          captainId = squadIds.has(String(prevLineup.captainId)) ? String(prevLineup.captainId) : null;
+          vcId      = squadIds.has(String(prevLineup.vcId))      ? String(prevLineup.vcId)      : null;
+        } else {
+          // Fresh auto-fill.
+          const squadPlayers = (teamSquadMap[teamName])
+            .map(id => playerMap[id])
+            .filter(Boolean);
+          const filled = autoFillLineup(squadPlayers);
+          starters  = filled.starters;
+          captainId = filled.captainId;
+          vcId      = filled.vcId;
+        }
+
+        // Persist auto-generated lineup so the UI reflects it immediately.
+        if (starters.length > 0) {
+          const autoLineup = { starters, captainId, vcId, autoFilled: true };
+          if (prevLineup) autoLineup.carriedFrom = week - 1;
+          updates[`leagues/${code}/season/lineups/${week}/${teamName}`] = autoLineup;
+        }
+      }
+
       let total = 0;
       for (const pid of starters) {
         const base = mergedPoints[pid] || 0;
@@ -709,21 +820,18 @@ module.exports = async function handler(req, res) {
         const firstBowl = Array.isArray(firstInnings?.bowler) ? firstInnings.bowler[0] : Object.values(firstInnings?.bowler || {})[0];
         log.push(`Match ${match.matchId} scorecard keys: [${topKeys.join(", ")}] | innings[0] keys: [${inningsKeys.join(", ")}] | batsman[0] keys: [${firstBat ? Object.keys(firstBat).join(", ") : "none"}] | bowler[0] keys: [${firstBowl ? Object.keys(firstBowl).join(", ") : "none"}]`);
         const parsed = parseScorecardStats(sc);
-        const fixture = findFixture(match.team1, match.team2);
+        const fixture = findFixture(match.team1, match.team2, getCurrentWeek());
         // Determine which team code is home vs away from the fixture lookup.
-        let homeTeam, awayTeam, homeWeek, awayWeek;
-        if (fixture) {
-          // fixture.home/away are the canonical team codes; use them directly.
-          homeTeam = fixture.home;
-          awayTeam = fixture.away;
-          homeWeek = Math.min(fixture.homeGame, LEAGUE_WEEK_COUNT);
-          awayWeek = Math.min(fixture.awayGame, LEAGUE_WEEK_COUNT);
-        } else {
-          // Unknown fixture: fall back to current week for both teams.
-          homeTeam = match.team1.toUpperCase().trim();
-          awayTeam = match.team2.toUpperCase().trim();
-          homeWeek = awayWeek = getCurrentWeek();
+        // Skip matches we can't identify — routing to the current week would
+        // pollute it with stats that belong to a different week.
+        if (!fixture) {
+          log.push(`Skipped match ${match.matchId}: no fixture found for "${match.team1}" vs "${match.team2}"`);
+          continue;
         }
+        const homeTeam = fixture.home;
+        const awayTeam = fixture.away;
+        const homeWeek = Math.min(fixture.homeGame, LEAGUE_WEEK_COUNT);
+        const awayWeek = Math.min(fixture.awayGame, LEAGUE_WEEK_COUNT);
         matchesData.push({ stats: parsed, homeTeam, awayTeam, homeWeek, awayWeek });
         log.push(`Parsed match ${match.matchId} (${homeTeam} wk${homeWeek} vs ${awayTeam} wk${awayWeek}): ${Object.keys(parsed).length} players`);
       } catch (e) {
