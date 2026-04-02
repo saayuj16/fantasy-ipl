@@ -2,7 +2,7 @@
 // Commissioner (host-only) settings panel
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
-import { ref, onValue, update, get } from "firebase/database";
+import { ref, onValue, update, get, remove } from "firebase/database";
 import { FANTASY_WEEKS } from "../services/iplSchedule";
 
 export function CommissionerPage({ leagueCode }) {
@@ -121,7 +121,118 @@ export function CommissionerPage({ leagueCode }) {
     } catch (e) { setMsg("addrop", "Failed: " + e.message, true); }
   };
 
-  // ── 4. Advance week ─────────────────────────────────────────
+  // ── 4. Reset week scores ─────────────────────────────────────
+  const [resetWeek, setResetWeek] = useState(currentWeek);
+
+  const resetWeekScores = async () => {
+    if (!window.confirm(`Clear ALL score data for Week ${resetWeek}? The cron will re-score on the next live match.`)) return;
+    const code = leagueCode.toUpperCase();
+    try {
+      // Clear raw stats, computed points, team totals, and matchup scores.
+      await Promise.all([
+        remove(ref(db, `leagues/${code}/season/stats/${resetWeek}`)),
+        remove(ref(db, `leagues/${code}/season/playerPoints/${resetWeek}`)),
+        remove(ref(db, `leagues/${code}/season/teamPoints/${resetWeek}`)),
+      ]);
+      // Zero out homePoints/awayPoints in matchup records without removing structure.
+      const schedSnap = await get(ref(db, `leagues/${code}/season/schedule/${resetWeek}`));
+      const schedWeek = schedSnap.val();
+      if (schedWeek?.matchups) {
+        const cleared = schedWeek.matchups.map(m => ({ ...m, homePoints: null, awayPoints: null }));
+        await update(ref(db), { [`leagues/${code}/season/schedule/${resetWeek}/matchups`]: cleared });
+      }
+      setMsg("resetScores", `✓ Week ${resetWeek} scores cleared. Re-score via cron or manual trigger.`);
+    } catch (e) { setMsg("resetScores", "Failed: " + e.message, true); }
+  };
+
+  // ── 5. Auto-generate missing lineups ─────────────────────────
+  const SLOT_DEFS = [
+    { id: "wk1",   eligible: ["WK"]                              },
+    { id: "bat1",  eligible: ["BAT", "WK"]                       },
+    { id: "bat2",  eligible: ["BAT", "WK"]                       },
+    { id: "bat3",  eligible: ["BAT", "WK"]                       },
+    { id: "bowl1", eligible: ["BOWL"]                             },
+    { id: "bowl2", eligible: ["BOWL"]                             },
+    { id: "bowl3", eligible: ["BOWL"]                             },
+    { id: "ar1",   eligible: ["ALR", "ALLROUND"]                  },
+    { id: "ar2",   eligible: ["ALR", "ALLROUND"]                  },
+    { id: "flex1", eligible: ["BAT","BOWL","ALR","ALLROUND","WK"] },
+    { id: "flex2", eligible: ["BAT","BOWL","ALR","ALLROUND","WK"] },
+  ];
+  const normRole = r => (!r ? "" : r === "ALLROUND" ? "ALR" : r);
+  const canFill = (player, slot) => {
+    const role = normRole(player.role);
+    return slot.eligible.includes(role) || slot.eligible.includes(player.role);
+  };
+
+  const [lineupWeek, setLineupWeek] = useState(currentWeek);
+
+  const autoGenerateLineups = async () => {
+    const code = leagueCode.toUpperCase();
+    try {
+      const lineupsSnap = await get(ref(db, `leagues/${code}/season/lineups/${lineupWeek}`));
+      const existing = lineupsSnap.val() || {};
+      const dbUpdates = {};
+      let filled = 0;
+
+      for (const team of teams) {
+        const saved = existing[team.name];
+        if (saved?.starters?.length > 0) continue; // already has a lineup
+
+        // Try to carry from previous week.
+        let starters = [], captainId = null, vcId = null;
+        if (lineupWeek > 1) {
+          const prevSnap = await get(ref(db, `leagues/${code}/season/lineups/${lineupWeek - 1}/${team.name}`));
+          if (prevSnap.exists()) {
+            const prev = prevSnap.val();
+            if (prev?.starters?.length > 0) {
+              const rosterIds = new Set((team.squadIds || []).map(String));
+              starters  = (prev.starters || []).map(String).filter(id => rosterIds.has(id));
+              captainId = rosterIds.has(String(prev.captainId)) ? String(prev.captainId) : null;
+              vcId      = rosterIds.has(String(prev.vcId))      ? String(prev.vcId)      : null;
+            }
+          }
+        }
+
+        // Fresh greedy fill if nothing carried.
+        if (starters.length === 0) {
+          const squadPlayers = (team.squadIds || []).map(id => playerMap[String(id)]).filter(Boolean);
+          const assign = {};
+          const used = new Set();
+          for (const slot of SLOT_DEFS) {
+            const c = squadPlayers.find(p => !used.has(String(p.id)) && canFill(p, slot));
+            if (c) { assign[slot.id] = String(c.id); used.add(String(c.id)); }
+          }
+          starters = Object.values(assign);
+          const batAlr = squadPlayers.filter(p =>
+            starters.includes(String(p.id)) && (normRole(p.role) === "BAT" || normRole(p.role) === "ALR")
+          );
+          captainId = batAlr[0] ? String(batAlr[0].id) : (starters[0] ?? null);
+          vcId      = batAlr[1] ? String(batAlr[1].id) : (starters[1] ?? null);
+
+          const slotAssignments = assign;
+          dbUpdates[`leagues/${code}/season/lineups/${lineupWeek}/${team.name}`] = {
+            slotAssignments, starters, captainId, vcId, autoFilled: true,
+          };
+        } else {
+          dbUpdates[`leagues/${code}/season/lineups/${lineupWeek}/${team.name}/starters`]  = starters;
+          dbUpdates[`leagues/${code}/season/lineups/${lineupWeek}/${team.name}/captainId`] = captainId;
+          dbUpdates[`leagues/${code}/season/lineups/${lineupWeek}/${team.name}/vcId`]      = vcId;
+          dbUpdates[`leagues/${code}/season/lineups/${lineupWeek}/${team.name}/carriedFrom`] = lineupWeek - 1;
+        }
+        filled++;
+      }
+
+      if (filled === 0) {
+        setMsg("autoLineup", "All teams already have a lineup for this week.");
+        return;
+      }
+      await update(ref(db), dbUpdates);
+      setMsg("autoLineup", `✓ Auto-generated lineups for ${filled} team(s) in Week ${lineupWeek}.`);
+    } catch (e) { setMsg("autoLineup", "Failed: " + e.message, true); }
+  };
+
+  // ── 6. Advance week ─────────────────────────────────────────
   const advanceWeek = async () => {
     const code = leagueCode.toUpperCase();
     const next = currentWeek + 1;
@@ -227,7 +338,44 @@ export function CommissionerPage({ leagueCode }) {
         <StatusMsg k="score" />
       </Section>
 
-      {/* 3. Force add / drop */}
+      {/* 3. Reset week scores */}
+      <Section title="Reset Week Scores" icon="🔁">
+        <div style={{ fontSize: 13, color: "var(--text-dim)", marginBottom: 12 }}>
+          Clears all score data for a week so the auto-cron can re-score it fresh.
+          Use this when a week's scores have incorrect or stale data.
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <select value={resetWeek} onChange={e => setResetWeek(Number(e.target.value))}
+            style={{ padding: "7px 10px", background: "var(--bg2)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", color: "var(--text)", fontSize: 13 }}>
+            {Array.from({ length: 12 }, (_, i) => i + 1).map(w => <option key={w} value={w}>Week {w}</option>)}
+          </select>
+          <button onClick={resetWeekScores}
+            style={{ background: "var(--red)", borderColor: "var(--red)", color: "#fff" }}>
+            Clear Week {resetWeek} Scores
+          </button>
+        </div>
+        <StatusMsg k="resetScores" />
+      </Section>
+
+      {/* 4. Auto-generate lineups */}
+      <Section title="Auto-generate Missing Lineups" icon="🤖">
+        <div style={{ fontSize: 13, color: "var(--text-dim)", marginBottom: 12 }}>
+          For any team that hasn&apos;t set a lineup yet, auto-fills their roster for the selected week.
+          Carries forward the previous week&apos;s lineup when possible, otherwise greedy-fills by role.
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <select value={lineupWeek} onChange={e => setLineupWeek(Number(e.target.value))}
+            style={{ padding: "7px 10px", background: "var(--bg2)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", color: "var(--text)", fontSize: 13 }}>
+            {Array.from({ length: 12 }, (_, i) => i + 1).map(w => <option key={w} value={w}>Week {w}</option>)}
+          </select>
+          <button className="primary" onClick={autoGenerateLineups}>
+            Auto-fill Week {lineupWeek} Lineups
+          </button>
+        </div>
+        <StatusMsg k="autoLineup" />
+      </Section>
+
+      {/* 5. Force add / drop */}
       <Section title="Force Add / Drop Player" icon="🔄">
         <div style={{ fontSize: 13, color: "var(--text-dim)", marginBottom: 12 }}>
           Move any player to or from any team's squad.
@@ -253,7 +401,7 @@ export function CommissionerPage({ leagueCode }) {
         <StatusMsg k="addrop" />
       </Section>
 
-      {/* 4. League info */}
+      {/* 6. League info */}
       <Section title="League Info" icon="ℹ️">
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 10 }}>
           {[
