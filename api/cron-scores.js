@@ -775,10 +775,23 @@ async function processWaivers(db, leagueCode) {
 
 // ── Main handler ──────────────────────────────────────────────
 module.exports = async function handler(req, res) {
-  // Verify cron secret so only Vercel can call this
+  // Accept either the Vercel cron secret OR a Firebase ID token from a league owner.
   const authHeader = req.headers["authorization"];
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return res.status(401).json({ error: "Unauthorized" });
+  const idToken    = req.headers["x-firebase-token"];
+  const cronOk     = authHeader === `Bearer ${process.env.CRON_SECRET}`;
+
+  if (!cronOk) {
+    if (!idToken) return res.status(401).json({ error: "Unauthorized" });
+    try {
+      const db      = getDb();
+      const decoded = await admin.auth().verifyIdToken(idToken);
+      const snap    = await db.ref("leagues").once("value");
+      const leagues = snap.val() || {};
+      const isOwner = Object.values(leagues).some(lg => lg.ownerUid === decoded.uid);
+      if (!isOwner) return res.status(403).json({ error: "Not a league owner" });
+    } catch (e) {
+      return res.status(401).json({ error: "Invalid token" });
+    }
   }
 
   if (!RAPIDAPI_KEY) {

@@ -239,7 +239,7 @@ export function CommissionerPage({ leagueCode }) {
     setMsg("sync", "Triggering score sync…");
     try {
       const idToken = await auth.currentUser.getIdToken();
-      const res = await fetch("/api/sync", {
+      const res = await fetch("/api/cron-scores", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-firebase-token": idToken },
         body: JSON.stringify({}),
