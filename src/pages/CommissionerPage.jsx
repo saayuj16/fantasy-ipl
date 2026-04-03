@@ -232,17 +232,19 @@ export function CommissionerPage({ leagueCode }) {
   };
 
   // ── 6. Manual score sync ────────────────────────────────────
-  const [syncing, setSyncing] = useState(false);
+  const [syncing,        setSyncing]        = useState(false);
+  const [manualMatchId,  setManualMatchId]  = useState("");
 
-  const triggerSync = async () => {
+  const triggerSync = async (matchId = "") => {
     setSyncing(true);
-    setMsg("sync", "Triggering score sync…");
+    setMsg("sync", matchId ? `Fetching scorecard for match ${matchId}…` : "Triggering score sync…");
     try {
       const idToken = await auth.currentUser.getIdToken();
+      const body = matchId ? { matchId } : {};
       const res = await fetch("/api/cron-scores", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-firebase-token": idToken },
-        body: JSON.stringify({}),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -252,7 +254,8 @@ export function CommissionerPage({ leagueCode }) {
         const players = data.results.reduce((s, r) => s + (r.playersScored || 0), 0);
         setMsg("sync", `✓ Synced Week(s) ${weeks} · ${players} players scored`);
       } else {
-        setMsg("sync", data.message || "✓ Done — no live matches found right now");
+        const logTail = data.log?.slice(-4).join(" | ") || "";
+        setMsg("sync", `${data.message || "Done — no matches updated"}${logTail ? " · " + logTail : ""}`);
       }
     } catch (e) {
       setMsg("sync", "Failed: " + e.message, true);
@@ -407,12 +410,31 @@ export function CommissionerPage({ leagueCode }) {
       {/* 5. Manual score sync */}
       <Section title="Trigger Score Sync" icon="⚡">
         <div style={{ fontSize: 13, color: "var(--text-dim)", marginBottom: 12 }}>
-          Runs the same scoring job as the auto-cron right now — pulls live/recent
-          IPL matches from Cricbuzz and writes scores to Firebase.
+          Runs the same scoring job as the auto-cron right now. If the match has
+          already ended and isn't showing up, paste the Cricbuzz match ID below
+          (from the URL on cricbuzz.com, e.g. <code>12345</code> from
+          <code>/cricket-scores/12345/...</code>).
         </div>
-        <button className="primary" onClick={triggerSync} disabled={syncing}>
-          {syncing ? "Syncing…" : "⚡ Run Score Sync Now"}
-        </button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+          <button className="primary" onClick={() => triggerSync()} disabled={syncing}>
+            {syncing ? "Syncing…" : "⚡ Sync Live Matches"}
+          </button>
+        </div>
+        <div style={{ fontSize: 13, color: "var(--text-dim)", marginBottom: 6 }}>
+          Or sync a specific match by ID:
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <input
+            type="text"
+            placeholder="Cricbuzz match ID (e.g. 12345)"
+            value={manualMatchId}
+            onChange={e => setManualMatchId(e.target.value.trim())}
+            style={{ flex: 1, minWidth: 200, padding: "7px 10px", background: "var(--bg2)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", color: "var(--text)", fontSize: 13 }}
+          />
+          <button className="primary" onClick={() => triggerSync(manualMatchId)} disabled={syncing || !manualMatchId}>
+            {syncing ? "Syncing…" : "⚡ Sync This Match"}
+          </button>
+        </div>
         <StatusMsg k="sync" />
       </Section>
 

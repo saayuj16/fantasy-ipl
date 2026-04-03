@@ -833,12 +833,25 @@ module.exports = async function handler(req, res) {
         const firstBowl = Array.isArray(firstInnings?.bowler) ? firstInnings.bowler[0] : Object.values(firstInnings?.bowler || {})[0];
         log.push(`Match ${match.matchId} scorecard keys: [${topKeys.join(", ")}] | innings[0] keys: [${inningsKeys.join(", ")}] | batsman[0] keys: [${firstBat ? Object.keys(firstBat).join(", ") : "none"}] | bowler[0] keys: [${firstBowl ? Object.keys(firstBowl).join(", ") : "none"}]`);
         const parsed = parseScorecardStats(sc);
-        const fixture = findFixture(match.team1, match.team2, getCurrentWeek());
+
+        // Auto-extract team short names from scorecard if not passed in.
+        let t1 = match.team1, t2 = match.team2;
+        if (!t1 || !t2) {
+          const inn0 = (sc?.scoreCard || sc?.scorecard || sc?.Scorecard || [])[0];
+          const inn1 = (sc?.scoreCard || sc?.scorecard || sc?.Scorecard || [])[1];
+          const batShort  = inn0?.batTeamDetails?.batTeamShortName  || "";
+          const bowlShort = inn0?.bowlTeamDetails?.bowlTeamShortName || "";
+          if (!t1) t1 = batShort  || inn1?.bowlTeamDetails?.bowlTeamShortName || "";
+          if (!t2) t2 = bowlShort || inn1?.batTeamDetails?.batTeamShortName   || "";
+          if (t1 || t2) log.push(`Auto-detected teams from scorecard: "${t1}" vs "${t2}"`);
+        }
+
+        const fixture = findFixture(t1, t2, getCurrentWeek());
         // Determine which team code is home vs away from the fixture lookup.
         // Skip matches we can't identify — routing to the current week would
         // pollute it with stats that belong to a different week.
         if (!fixture) {
-          log.push(`Skipped match ${match.matchId}: no fixture found for "${match.team1}" vs "${match.team2}"`);
+          log.push(`Skipped match ${match.matchId}: no fixture found for "${t1}" vs "${t2}"`);
           continue;
         }
         const homeTeam = fixture.home;
