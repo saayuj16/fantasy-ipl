@@ -254,7 +254,7 @@ export function CommissionerPage({ leagueCode }) {
         const players = data.results.reduce((s, r) => s + (r.playersScored || 0), 0);
         setMsg("sync", `✓ Synced Week(s) ${weeks} · ${players} players scored`);
       } else {
-        const logTail = data.log?.slice(-4).join(" | ") || "";
+        const logTail = data.log?.slice(-6).join(" | ") || "";
         setMsg("sync", `${data.message || "Done — no matches updated"}${logTail ? " · " + logTail : ""}`);
       }
     } catch (e) {

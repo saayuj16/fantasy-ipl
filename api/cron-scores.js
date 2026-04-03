@@ -464,7 +464,7 @@ function findFixture(t1, t2, currentWeek = null) {
 
 // ── Core processing for one league ────────────────────────────
 // matchesData: [{ stats: {apiName→stat}, homeTeam, awayTeam, homeWeek, awayWeek }, ...]
-async function processLeague(db, leagueCode, matchesData) {
+async function processLeague(db, leagueCode, matchesData, log = []) {
   const code = leagueCode.toUpperCase();
 
   // Read league + room
@@ -501,13 +501,10 @@ async function processLeague(db, leagueCode, matchesData) {
   }
 
   if (Object.keys(newStatsByWeek).length === 0) {
-    // Write a diagnostic entry so we can see what's failing in the activity feed
+    const diagText = `League ${code}: ${totalApiNames} API names, ${totalMatched} matched. Unmatched: ${unmatchedNames.slice(0, 15).join(", ") || "none"}`;
+    log.push(diagText);
     const diagRef = db.ref(`leagues/${code}/activity`).push();
-    await diagRef.set({
-      type: "debug",
-      text: `Score sync: ${totalApiNames} API names parsed, ${totalMatched} matched. Unmatched: ${unmatchedNames.slice(0, 10).join(", ") || "none"}`,
-      at: Date.now(),
-    });
+    await diagRef.set({ type: "debug", text: diagText, at: Date.now() });
     return;
   }
 
@@ -880,7 +877,7 @@ module.exports = async function handler(req, res) {
     const results = [];
     for (const code of activeCodes) {
       try {
-        const result = await processLeague(db, code, matchesData);
+        const result = await processLeague(db, code, matchesData, log);
         if (result) results.push(result);
       } catch (e) {
         log.push(`League ${code} score failed: ${e.message}`);
