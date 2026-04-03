@@ -1,8 +1,7 @@
 // src/pages/CommissionerPage.jsx
 // Commissioner (host-only) settings panel
 import React, { useEffect, useMemo, useState } from "react";
-import { auth, db } from "../firebase";
-import { ref, onValue, update, get, remove } from "firebase/database";
+import { auth, db } from "../firebase";import { ref, onValue, update, get, remove } from "firebase/database";
 import { FANTASY_WEEKS } from "../services/iplSchedule";
 
 export function CommissionerPage({ leagueCode }) {
@@ -232,7 +231,37 @@ export function CommissionerPage({ leagueCode }) {
     } catch (e) { setMsg("autoLineup", "Failed: " + e.message, true); }
   };
 
-  // ── 6. Advance week ─────────────────────────────────────────
+  // ── 6. Manual score sync ────────────────────────────────────
+  const [syncing, setSyncing] = useState(false);
+
+  const triggerSync = async () => {
+    setSyncing(true);
+    setMsg("sync", "Triggering score sync…");
+    try {
+      const idToken = await auth.currentUser.getIdToken();
+      const res = await fetch("/api/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-firebase-token": idToken },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMsg("sync", `Failed: ${data.error || res.status}`, true);
+      } else if (data.results?.length) {
+        const weeks = [...new Set(data.results.flatMap(r => r.weeks))].join(", ");
+        const players = data.results.reduce((s, r) => s + (r.playersScored || 0), 0);
+        setMsg("sync", `✓ Synced Week(s) ${weeks} · ${players} players scored`);
+      } else {
+        setMsg("sync", data.message || "✓ Done — no live matches found right now");
+      }
+    } catch (e) {
+      setMsg("sync", "Failed: " + e.message, true);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  // ── 7. Advance week ─────────────────────────────────────────
   const advanceWeek = async () => {
     const code = leagueCode.toUpperCase();
     const next = currentWeek + 1;
@@ -375,7 +404,19 @@ export function CommissionerPage({ leagueCode }) {
         <StatusMsg k="autoLineup" />
       </Section>
 
-      {/* 5. Force add / drop */}
+      {/* 5. Manual score sync */}
+      <Section title="Trigger Score Sync" icon="⚡">
+        <div style={{ fontSize: 13, color: "var(--text-dim)", marginBottom: 12 }}>
+          Runs the same scoring job as the auto-cron right now — pulls live/recent
+          IPL matches from Cricbuzz and writes scores to Firebase.
+        </div>
+        <button className="primary" onClick={triggerSync} disabled={syncing}>
+          {syncing ? "Syncing…" : "⚡ Run Score Sync Now"}
+        </button>
+        <StatusMsg k="sync" />
+      </Section>
+
+      {/* 6. Force add / drop */}
       <Section title="Force Add / Drop Player" icon="🔄">
         <div style={{ fontSize: 13, color: "var(--text-dim)", marginBottom: 12 }}>
           Move any player to or from any team's squad.
