@@ -240,7 +240,9 @@ function parseScorecardStats(scorecard) {
 
   const ensure = (name, team) => {
     if (!name?.trim()) return null;
-    const k = name.trim();
+    // Normalize to lowercase so "Ishan Kishan" (batting entry) and "ishan kishan"
+    // (from dismissal text, already lowercased) resolve to the same stats bucket.
+    const k = name.trim().toLowerCase();
     if (!stats[k]) stats[k] = {
       bat:  { runs: 0, balls: 0, fours: 0, sixes: 0, out: false },
       bowl: { overs: 0, runs: 0, wkts: 0, maidens: 0, dots: 0 },
