@@ -232,10 +232,13 @@ async function getScorecard(matchId) {
 }
 
 // Parse scorecard → { playerName: statObject }
+// Also returns playerTeam: { playerName: iplTeamShortCode } extracted from innings context.
+// Batsmen belong to the batting team; bowlers belong to the bowling team.
 function parseScorecardStats(scorecard) {
-  const stats = {};
+  const stats      = {};
+  const playerTeam = {}; // apiName → IPL team short code
 
-  const ensure = (name) => {
+  const ensure = (name, team) => {
     if (!name?.trim()) return null;
     const k = name.trim();
     if (!stats[k]) stats[k] = {
@@ -243,13 +246,18 @@ function parseScorecardStats(scorecard) {
       bowl: { overs: 0, runs: 0, wkts: 0, maidens: 0, dots: 0 },
       fld:  { catches: 0, stumpings: 0, runoutDirect: 0, runoutAssist: 0 },
     };
+    if (team && !playerTeam[k]) playerTeam[k] = team;
     return k;
   };
 
   for (const innings of scorecard?.scorecard || []) {
+    // Extract team codes for this innings from flat or nested API structure
+    const batTeam  = (innings?.batteamsname  || innings?.batTeamDetails?.batTeamShortName  || "").toUpperCase();
+    const bowlTeam = (innings?.bowlteamsname || innings?.bowlTeamDetails?.bowlTeamShortName || "").toUpperCase();
+
     // Batting
     for (const batter of innings?.batsman || []) {
-      const k = ensure(batter?.name);
+      const k = ensure(batter?.name, batTeam);
       if (!k) continue;
       stats[k].bat.runs  = batter.runs  ?? 0;
       stats[k].bat.balls = batter.balls ?? 0;
@@ -260,22 +268,22 @@ function parseScorecardStats(scorecard) {
 
       // Fielding from dismissal
       if (howOut.startsWith("c ") || howOut.startsWith("caught")) {
-        const fielder = ensure(howOut.replace(/^c\s+/, "").replace(/\s+b\s+\S.*/, "").trim());
+        const fielder = ensure(howOut.replace(/^c\s+/, "").replace(/\s+b\s+\S.*/, "").trim(), bowlTeam);
         if (fielder) stats[fielder].fld.catches++;
       }
       if (howOut.startsWith("st ")) {
-        const fielder = ensure(howOut.replace(/^st\s+/, "").replace(/\s+b\s+\S.*/, "").trim());
+        const fielder = ensure(howOut.replace(/^st\s+/, "").replace(/\s+b\s+\S.*/, "").trim(), bowlTeam);
         if (fielder) stats[fielder].fld.stumpings++;
       }
       if (howOut.includes("run out")) {
         const raw = howOut.replace(/run out\s*\(/, "").replace(/\).*/, "").trim();
         if (raw.includes("/")) {
           const [a, b] = raw.split("/").map(s => s.trim());
-          const fa = ensure(a), fb = ensure(b);
+          const fa = ensure(a, bowlTeam), fb = ensure(b, bowlTeam);
           if (fa) stats[fa].fld.runoutDirect++;
           if (fb) stats[fb].fld.runoutAssist++;
         } else {
-          const f = ensure(raw);
+          const f = ensure(raw, bowlTeam);
           if (f) stats[f].fld.runoutDirect++;
         }
       }
@@ -283,7 +291,7 @@ function parseScorecardStats(scorecard) {
 
     // Bowling
     for (const bowler of innings?.bowler || []) {
-      const k = ensure(bowler?.name);
+      const k = ensure(bowler?.name, bowlTeam);
       if (!k) continue;
       stats[k].bowl.overs   = parseFloat(bowler.overs)   || 0;
       stats[k].bowl.runs    = bowler.runs    ?? 0;
@@ -292,7 +300,7 @@ function parseScorecardStats(scorecard) {
       stats[k].bowl.dots    = bowler.dots    ?? 0;
     }
   }
-  return stats;
+  return { stats, playerTeam };
 }
 
 // Known Cricbuzz spelling differences → our stored name
@@ -484,7 +492,7 @@ async function processLeague(db, leagueCode, matchesData, log = []) {
   const newStatsByWeek = {}; // week → { pid: stat }
   let totalApiNames = 0, totalMatched = 0;
   const unmatchedNames = [];
-  const teamMismatches = []; // track player.team values that failed routing
+  const teamMismatches = []; // track entries that failed routing
   for (const matchData of matchesData) {
     for (const [apiName, stat] of Object.entries(matchData.stats)) {
       totalApiNames++;
@@ -492,11 +500,14 @@ async function processLeague(db, leagueCode, matchesData, log = []) {
       if (!player) { unmatchedNames.push(apiName); continue; }
       totalMatched++;
       const pid = String(player.id);
+      // Use team from scorecard innings context first (works even when player.team
+      // wasn't stored in Firebase), fall back to player.team from DB.
+      const iplTeam = matchData.playerTeam?.[apiName] || player.team;
       let week;
-      if (player.team === matchData.homeTeam)      week = matchData.homeWeek;
-      else if (player.team === matchData.awayTeam) week = matchData.awayWeek;
+      if (iplTeam === matchData.homeTeam)      week = matchData.homeWeek;
+      else if (iplTeam === matchData.awayTeam) week = matchData.awayWeek;
       else {
-        teamMismatches.push(`${apiName}→${player.team}`);
+        teamMismatches.push(`${apiName}→${iplTeam}`);
         continue; // team mismatch — skip rather than pollute current week
       }
       if (!newStatsByWeek[week]) newStatsByWeek[week] = {};
@@ -834,7 +845,7 @@ module.exports = async function handler(req, res) {
         const firstBat = Array.isArray(firstInnings?.batsman) ? firstInnings.batsman[0] : Object.values(firstInnings?.batsman || {})[0];
         const firstBowl = Array.isArray(firstInnings?.bowler) ? firstInnings.bowler[0] : Object.values(firstInnings?.bowler || {})[0];
         log.push(`Match ${match.matchId} scorecard keys: [${topKeys.join(", ")}] | innings[0] keys: [${inningsKeys.join(", ")}] | batsman[0] keys: [${firstBat ? Object.keys(firstBat).join(", ") : "none"}] | bowler[0] keys: [${firstBowl ? Object.keys(firstBowl).join(", ") : "none"}]`);
-        const parsed = parseScorecardStats(sc);
+        const { stats: parsed, playerTeam } = parseScorecardStats(sc);
 
         // Auto-extract team short names from scorecard if not passed in.
         let t1 = match.team1, t2 = match.team2;
@@ -865,7 +876,7 @@ module.exports = async function handler(req, res) {
         const awayTeam = fixture.away;
         const homeWeek = Math.min(fixture.homeGame, LEAGUE_WEEK_COUNT);
         const awayWeek = Math.min(fixture.awayGame, LEAGUE_WEEK_COUNT);
-        matchesData.push({ stats: parsed, homeTeam, awayTeam, homeWeek, awayWeek });
+        matchesData.push({ stats: parsed, playerTeam, homeTeam, awayTeam, homeWeek, awayWeek });
         log.push(`Parsed match ${match.matchId} (${homeTeam} wk${homeWeek} vs ${awayTeam} wk${awayWeek}): ${Object.keys(parsed).length} players`);
       } catch (e) {
         log.push(`Skipped match ${match.matchId}: ${e.message}`);
