@@ -837,12 +837,17 @@ module.exports = async function handler(req, res) {
         // Auto-extract team short names from scorecard if not passed in.
         let t1 = match.team1, t2 = match.team2;
         if (!t1 || !t2) {
-          const inn0 = (sc?.scoreCard || sc?.scorecard || sc?.Scorecard || [])[0];
-          const inn1 = (sc?.scoreCard || sc?.scorecard || sc?.Scorecard || [])[1];
-          const batShort  = inn0?.batTeamDetails?.batTeamShortName  || "";
-          const bowlShort = inn0?.bowlTeamDetails?.bowlTeamShortName || "";
-          if (!t1) t1 = batShort  || inn1?.bowlTeamDetails?.bowlTeamShortName || "";
-          if (!t2) t2 = bowlShort || inn1?.batTeamDetails?.batTeamShortName   || "";
+          const innings = sc?.scoreCard || sc?.scorecard || sc?.Scorecard || [];
+          const inn0 = innings[0], inn1 = innings[1];
+          // Cricbuzz direct scard endpoint: flat fields batteamsname / bowlteamsname
+          // Cricbuzz live feed nested: batTeamDetails.batTeamShortName
+          const short = (inn, side) => {
+            if (side === "bat")  return inn?.batTeamDetails?.batTeamShortName  || inn?.batteamsname  || "";
+            if (side === "bowl") return inn?.bowlTeamDetails?.bowlTeamShortName || inn?.bowlteamsname || "";
+            return "";
+          };
+          if (!t1) t1 = short(inn0, "bat")  || short(inn1, "bowl") || "";
+          if (!t2) t2 = short(inn0, "bowl") || short(inn1, "bat")  || "";
           if (t1 || t2) log.push(`Auto-detected teams from scorecard: "${t1}" vs "${t2}"`);
         }
 
