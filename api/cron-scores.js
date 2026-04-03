@@ -877,7 +877,8 @@ module.exports = async function handler(req, res) {
         const homeWeek = Math.min(fixture.homeGame, LEAGUE_WEEK_COUNT);
         const awayWeek = Math.min(fixture.awayGame, LEAGUE_WEEK_COUNT);
         matchesData.push({ stats: parsed, playerTeam, homeTeam, awayTeam, homeWeek, awayWeek });
-        log.push(`Parsed match ${match.matchId} (${homeTeam} wk${homeWeek} vs ${awayTeam} wk${awayWeek}): ${Object.keys(parsed).length} players`);
+        const ptSample = Object.entries(playerTeam).slice(0, 4).map(([n, t]) => `${n}→${t}`).join(", ");
+        log.push(`Parsed match ${match.matchId} (${homeTeam} wk${homeWeek} vs ${awayTeam} wk${awayWeek}): ${Object.keys(parsed).length} players. playerTeam sample: ${ptSample || "EMPTY"}`);
       } catch (e) {
         log.push(`Skipped match ${match.matchId}: ${e.message}`);
       }
