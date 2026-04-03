@@ -484,6 +484,7 @@ async function processLeague(db, leagueCode, matchesData, log = []) {
   const newStatsByWeek = {}; // week → { pid: stat }
   let totalApiNames = 0, totalMatched = 0;
   const unmatchedNames = [];
+  const teamMismatches = []; // track player.team values that failed routing
   for (const matchData of matchesData) {
     for (const [apiName, stat] of Object.entries(matchData.stats)) {
       totalApiNames++;
@@ -494,14 +495,18 @@ async function processLeague(db, leagueCode, matchesData, log = []) {
       let week;
       if (player.team === matchData.homeTeam)      week = matchData.homeWeek;
       else if (player.team === matchData.awayTeam) week = matchData.awayWeek;
-      else                                          continue; // team mismatch — skip rather than pollute current week
+      else {
+        teamMismatches.push(`${apiName}→${player.team}`);
+        continue; // team mismatch — skip rather than pollute current week
+      }
       if (!newStatsByWeek[week]) newStatsByWeek[week] = {};
       newStatsByWeek[week][pid] = stat;
     }
   }
 
   if (Object.keys(newStatsByWeek).length === 0) {
-    const diagText = `League ${code}: ${totalApiNames} API names, ${totalMatched} matched. Unmatched: ${unmatchedNames.slice(0, 15).join(", ") || "none"}`;
+    const matchInfo = matchesData.map(m => `${m.homeTeam}/${m.awayTeam}`).join(", ");
+    const diagText = `League ${code}: ${totalApiNames} API names, ${totalMatched} matched (teams=${matchInfo}). Unmatched: ${unmatchedNames.slice(0, 10).join(", ") || "none"}. Team mismatches: ${teamMismatches.slice(0, 10).join(", ") || "none"}`;
     log.push(diagText);
     const diagRef = db.ref(`leagues/${code}/activity`).push();
     await diagRef.set({ type: "debug", text: diagText, at: Date.now() });
