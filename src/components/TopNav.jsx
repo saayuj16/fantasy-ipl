@@ -23,7 +23,9 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
   const [isHost,         setIsHost]         = useState(false);
   const [incomingTrades, setIncomingTrades] = useState(0);
   const [moreOpen,       setMoreOpen]       = useState(false);
-  const moreRef = useRef(null);
+  const [dropdownPos,    setDropdownPos]    = useState({ top: 0, right: 0 });
+  const moreRef      = useRef(null);
+  const moreButtonRef = useRef(null);
   const uid = auth.currentUser?.uid;
 
   useEffect(() => {
@@ -47,10 +49,16 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
   }, [uid, leagueCode]);
 
   useEffect(() => {
-    const handler = (e) => { if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false); };
+    if (!moreOpen) return;
+    const handler = (e) => {
+      if (moreRef.current && !moreRef.current.contains(e.target) &&
+          moreButtonRef.current && !moreButtonRef.current.contains(e.target)) {
+        setMoreOpen(false);
+      }
+    };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
-  }, []);
+  }, [moreOpen]);
 
   const primaryTabs = PRIMARY_TABS(isDraftOver);
   const moreTabs = [
@@ -63,6 +71,14 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
 
   const activeInMore = moreTabs.find(t => t.key === tab);
   const handleTab = (key) => { setTab(key); setMoreOpen(false); };
+
+  const handleMoreToggle = () => {
+    if (!moreOpen && moreButtonRef.current) {
+      const rect = moreButtonRef.current.getBoundingClientRect();
+      setDropdownPos({ top: rect.bottom + 2, right: window.innerWidth - rect.right });
+    }
+    setMoreOpen(v => !v);
+  };
 
   return (
     <div className="league-nav">
@@ -78,64 +94,68 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
         </button>
       ))}
 
-      {/* More dropdown */}
-      <div ref={moreRef} style={{ position: "relative" }} className="league-nav-more">
-        <button
-          className={`league-nav-tab ${activeInMore ? "active" : ""}`}
-          onClick={() => setMoreOpen(v => !v)}
-          disabled={disabled}
-          type="button"
-          style={{ position: "relative" }}
-        >
-          {activeInMore ? activeInMore.label : "More"} ▾
-          {incomingTrades > 0 && (
-            <span style={{
-              position: "absolute", top: 6, right: 2,
-              width: 14, height: 14, borderRadius: "50%",
-              background: "var(--red)", color: "#fff",
-              fontSize: 8, fontWeight: 900,
-              display: "flex", alignItems: "center", justifyContent: "center",
-            }}>{incomingTrades}</span>
-          )}
-        </button>
+      {/* More button — dropdown uses position:fixed to escape overflow-x:auto clipping */}
+      <button
+        ref={moreButtonRef}
+        className={`league-nav-tab ${activeInMore ? "active" : ""}`}
+        onClick={handleMoreToggle}
+        disabled={disabled}
+        type="button"
+        style={{ position: "relative", flexShrink: 0 }}
+      >
+        {activeInMore ? activeInMore.label : "More"} ▾
+        {incomingTrades > 0 && (
+          <span style={{
+            position: "absolute", top: 6, right: 2,
+            width: 14, height: 14, borderRadius: "50%",
+            background: "var(--red)", color: "#fff",
+            fontSize: 8, fontWeight: 900,
+            display: "flex", alignItems: "center", justifyContent: "center",
+          }}>{incomingTrades}</span>
+        )}
+      </button>
 
-        {moreOpen && (
-          <div style={{
-            position: "absolute", top: "calc(100% + 2px)", right: 0,
+      {moreOpen && (
+        <div
+          ref={moreRef}
+          style={{
+            position: "fixed",
+            top: dropdownPos.top,
+            right: dropdownPos.right,
             background: "var(--bg3)", border: "1px solid var(--border2)",
             borderRadius: "var(--radius)", zIndex: 300,
             minWidth: 180, overflow: "hidden",
             boxShadow: "var(--shadow-lg)",
-          }}>
-            {moreTabs.map(({ key, label }) => (
-              <button
-                key={key}
-                onClick={() => handleTab(key)}
-                type="button"
-                style={{
-                  display: "flex", alignItems: "center", justifyContent: "space-between",
-                  width: "100%", padding: "10px 16px",
-                  background: tab === key ? "rgba(245,166,35,0.1)" : "transparent",
-                  color: tab === key ? "var(--gold)" : "var(--text)",
-                  border: "none", borderBottom: "1px solid var(--border)",
-                  fontFamily: "'DM Sans', sans-serif", fontSize: 13,
-                  fontWeight: tab === key ? 700 : 500,
-                  cursor: "pointer", textAlign: "left", borderRadius: 0,
-                }}
-                onMouseEnter={e => { if (tab !== key) e.currentTarget.style.background = "rgba(255,255,255,0.04)"; }}
-                onMouseLeave={e => { e.currentTarget.style.background = tab === key ? "rgba(245,166,35,0.1)" : "transparent"; }}
-              >
-                {label}
-                {key === "trades" && incomingTrades > 0 && (
-                  <span style={{ width: 18, height: 18, borderRadius: "50%", background: "var(--red)", color: "#fff", fontSize: 9, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    {incomingTrades}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+          }}
+        >
+          {moreTabs.map(({ key, label }) => (
+            <button
+              key={key}
+              onClick={() => handleTab(key)}
+              type="button"
+              style={{
+                display: "flex", alignItems: "center", justifyContent: "space-between",
+                width: "100%", padding: "10px 16px",
+                background: tab === key ? "rgba(245,166,35,0.1)" : "transparent",
+                color: tab === key ? "var(--gold)" : "var(--text)",
+                border: "none", borderBottom: "1px solid var(--border)",
+                fontFamily: "'DM Sans', sans-serif", fontSize: 13,
+                fontWeight: tab === key ? 700 : 500,
+                cursor: "pointer", textAlign: "left", borderRadius: 0,
+              }}
+              onMouseEnter={e => { if (tab !== key) e.currentTarget.style.background = "rgba(255,255,255,0.04)"; }}
+              onMouseLeave={e => { e.currentTarget.style.background = tab === key ? "rgba(245,166,35,0.1)" : "transparent"; }}
+            >
+              {label}
+              {key === "trades" && incomingTrades > 0 && (
+                <span style={{ width: 18, height: 18, borderRadius: "50%", background: "var(--red)", color: "#fff", fontSize: 9, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  {incomingTrades}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
