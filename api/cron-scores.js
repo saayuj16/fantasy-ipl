@@ -184,6 +184,8 @@ async function getScorecard(matchId) {
 }
 
 // Parse scorecard → { playerName: statObject }
+// stat.iplTeam is set from innings batTeamDetails/bowlTeamDetails when available,
+// so week routing works even if room.players entries lack the team field.
 function parseScorecardStats(scorecard) {
   const stats = {};
 
@@ -194,15 +196,31 @@ function parseScorecardStats(scorecard) {
       bat:  { runs: 0, balls: 0, fours: 0, sixes: 0, out: false },
       bowl: { overs: 0, runs: 0, wkts: 0, maidens: 0, dots: 0 },
       fld:  { catches: 0, stumpings: 0, runoutDirect: 0, runoutAssist: 0 },
+      iplTeam: null,
     };
     return k;
   };
 
+  const tag = (name, team) => {
+    if (name && team && stats[name] && !stats[name].iplTeam) stats[name].iplTeam = team;
+  };
+
   for (const innings of scorecard?.scorecard || []) {
+    // Extract teams for this innings from Cricbuzz batTeamDetails / bowlTeamDetails
+    const batTeam  = normaliseTeam(
+      innings?.batTeamDetails?.batTeamShortName  ||
+      innings?.batTeamDetails?.batTeamName       || ""
+    ) || null;
+    const bowlTeam = normaliseTeam(
+      innings?.bowlTeamDetails?.bowlTeamShortName ||
+      innings?.bowlTeamDetails?.bowlTeamName      || ""
+    ) || null;
+
     // Batting
     for (const batter of innings?.batsman || []) {
       const k = ensure(batter?.name);
       if (!k) continue;
+      tag(k, batTeam);
       stats[k].bat.runs  = batter.runs  ?? 0;
       stats[k].bat.balls = batter.balls ?? 0;
       stats[k].bat.fours = batter.fours ?? 0;
@@ -210,25 +228,25 @@ function parseScorecardStats(scorecard) {
       const howOut = (batter.outdec || "").toLowerCase();
       stats[k].bat.out = !!howOut && !howOut.includes("not out") && !howOut.includes("batting");
 
-      // Fielding from dismissal
+      // Fielding credits go to the bowling team
       if (howOut.startsWith("c ") || howOut.startsWith("caught")) {
         const fielder = ensure(howOut.replace(/^c\s+/, "").replace(/\s+b\s+\S.*/, "").trim());
-        if (fielder) stats[fielder].fld.catches++;
+        if (fielder) { tag(fielder, bowlTeam); stats[fielder].fld.catches++; }
       }
       if (howOut.startsWith("st ")) {
         const fielder = ensure(howOut.replace(/^st\s+/, "").replace(/\s+b\s+\S.*/, "").trim());
-        if (fielder) stats[fielder].fld.stumpings++;
+        if (fielder) { tag(fielder, bowlTeam); stats[fielder].fld.stumpings++; }
       }
       if (howOut.includes("run out")) {
         const raw = howOut.replace(/run out\s*\(/, "").replace(/\).*/, "").trim();
         if (raw.includes("/")) {
           const [a, b] = raw.split("/").map(s => s.trim());
           const fa = ensure(a), fb = ensure(b);
-          if (fa) stats[fa].fld.runoutDirect++;
-          if (fb) stats[fb].fld.runoutAssist++;
+          if (fa) { tag(fa, bowlTeam); stats[fa].fld.runoutDirect++; }
+          if (fb) { tag(fb, bowlTeam); stats[fb].fld.runoutAssist++; }
         } else {
           const f = ensure(raw);
-          if (f) stats[f].fld.runoutDirect++;
+          if (f) { tag(f, bowlTeam); stats[f].fld.runoutDirect++; }
         }
       }
     }
@@ -237,6 +255,7 @@ function parseScorecardStats(scorecard) {
     for (const bowler of innings?.bowler || []) {
       const k = ensure(bowler?.name);
       if (!k) continue;
+      tag(k, bowlTeam);
       stats[k].bowl.overs   = parseFloat(bowler.overs)   || 0;
       stats[k].bowl.runs    = bowler.runs    ?? 0;
       stats[k].bowl.wkts    = bowler.wickets ?? 0;
@@ -452,10 +471,12 @@ async function processLeague(db, leagueCode, matchesData) {
       if (!player) { unmatchedNames.push(apiName); continue; }
       totalMatched++;
       const pid = String(player.id);
+      // Use team from scorecard (stat.iplTeam) when player.team is missing in Firebase
+      const playerTeam = player.team || stat.iplTeam;
       let week;
-      if (player.team === matchData.homeTeam)      week = matchData.homeWeek;
-      else if (player.team === matchData.awayTeam) week = matchData.awayWeek;
-      else { unmatchedNames.push(`[team?] ${apiName}(${player.team})`); continue; }
+      if (playerTeam === matchData.homeTeam)      week = matchData.homeWeek;
+      else if (playerTeam === matchData.awayTeam) week = matchData.awayWeek;
+      else { unmatchedNames.push(`[team?] ${apiName}(${playerTeam})`); continue; }
       if (!newStatsByWeek[week]) newStatsByWeek[week] = {};
       newStatsByWeek[week][pid] = stat;
     }
