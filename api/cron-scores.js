@@ -392,11 +392,31 @@ const IPL_SCHEDULE = [
   { home:"KKR",  away:"DC",   homeGame:14, awayGame:14 },
 ];
 
+// Normalise team names from Cricbuzz (full names or variants) → our short codes.
+const TEAM_NAME_MAP = {
+  "rajasthan royals":         "RR",
+  "royal challengers bengaluru": "RCB",
+  "royal challengers bangalore": "RCB",
+  "mumbai indians":           "MI",
+  "chennai super kings":      "CSK",
+  "kolkata knight riders":    "KKR",
+  "delhi capitals":           "DC",
+  "gujarat titans":           "GT",
+  "lucknow super giants":     "LSG",
+  "punjab kings":             "PBKS",
+  "sunrisers hyderabad":      "SRH",
+};
+function normaliseTeam(raw) {
+  if (!raw) return "";
+  const s = raw.trim().toUpperCase();
+  return TEAM_NAME_MAP[raw.trim().toLowerCase()] || s;
+}
+
 // Look up a fixture by team codes (try both home/away orderings).
 function findFixture(t1, t2) {
   if (!t1 || !t2) return null;
-  const s1 = t1.toUpperCase().trim();
-  const s2 = t2.toUpperCase().trim();
+  const s1 = normaliseTeam(t1);
+  const s2 = normaliseTeam(t2);
   return IPL_SCHEDULE.find(f =>
     (f.home === s1 && f.away === s2) || (f.home === s2 && f.away === s1)
   ) || null;
@@ -435,7 +455,7 @@ async function processLeague(db, leagueCode, matchesData) {
       let week;
       if (player.team === matchData.homeTeam)      week = matchData.homeWeek;
       else if (player.team === matchData.awayTeam) week = matchData.awayWeek;
-      else                                          week = getCurrentWeek();
+      else { unmatchedNames.push(`[team?] ${apiName}(${player.team})`); continue; }
       if (!newStatsByWeek[week]) newStatsByWeek[week] = {};
       newStatsByWeek[week][pid] = stat;
     }
@@ -720,10 +740,12 @@ module.exports = async function handler(req, res) {
           homeWeek = Math.min(fixture.homeGame, LEAGUE_WEEK_COUNT);
           awayWeek = Math.min(fixture.awayGame, LEAGUE_WEEK_COUNT);
         } else {
-          // Unknown fixture: fall back to current week for both teams.
-          homeTeam = match.team1.toUpperCase().trim();
-          awayTeam = match.team2.toUpperCase().trim();
+          // Unknown fixture: use normalised names so team-match in processLeague
+          // can still skip unrecognised players rather than misrouting them.
+          homeTeam = normaliseTeam(match.team1);
+          awayTeam = normaliseTeam(match.team2);
           homeWeek = awayWeek = getCurrentWeek();
+          log.push(`WARNING: no fixture found for ${homeTeam} vs ${awayTeam} (match ${match.matchId})`);
         }
         matchesData.push({ stats: parsed, homeTeam, awayTeam, homeWeek, awayWeek });
         log.push(`Parsed match ${match.matchId} (${homeTeam} wk${homeWeek} vs ${awayTeam} wk${awayWeek}): ${Object.keys(parsed).length} players`);
