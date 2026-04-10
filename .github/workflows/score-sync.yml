@@ -2,6 +2,19 @@ name: IPL Score Sync
 
 on:
   workflow_dispatch:
+    inputs:
+      matchId:
+        description: 'Cricbuzz match ID for manual re-sync (leave blank for live matches)'
+        required: false
+        default: ''
+      team1:
+        description: 'Team 1 code (e.g. GT) — required if matchId is set'
+        required: false
+        default: ''
+      team2:
+        description: 'Team 2 code (e.g. DC) — required if matchId is set'
+        required: false
+        default: ''
 
 jobs:
   sync-scores:
@@ -9,10 +22,17 @@ jobs:
     steps:
       - name: Call score sync endpoint
         run: |
+          URL="${{ secrets.VERCEL_APP_URL }}/api/cron-scores"
+          if [ -n "${{ github.event.inputs.matchId }}" ]; then
+            URL="${URL}?matchId=${{ github.event.inputs.matchId }}&team1=${{ github.event.inputs.team1 }}&team2=${{ github.event.inputs.team2 }}"
+            echo "Manual sync: match ${{ github.event.inputs.matchId }} (${{ github.event.inputs.team1 }} vs ${{ github.event.inputs.team2 }})"
+          else
+            echo "Live match sync"
+          fi
           BODY=$(curl -s -w "\n%{http_code}" \
             -X GET \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "${{ secrets.VERCEL_APP_URL }}/api/cron-scores")
+            "$URL")
           RESPONSE=$(echo "$BODY" | tail -n1)
           CONTENT=$(echo "$BODY" | head -n -1)
           echo "Response status: $RESPONSE"
