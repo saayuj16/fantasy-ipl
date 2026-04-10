@@ -65,20 +65,22 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
   const handleTab = (key) => { setTab(key); setMoreOpen(false); };
 
   return (
-    <div className="league-nav">
-      {primaryTabs.map(({ key, label }) => (
-        <button
-          key={key}
-          className={`league-nav-tab ${tab === key ? "active" : ""}`}
-          onClick={() => handleTab(key)}
-          disabled={disabled}
-          type="button"
-        >
-          {label}
-        </button>
-      ))}
+    <div className="league-nav-wrapper">
+      <div className="league-nav">
+        {primaryTabs.map(({ key, label }) => (
+          <button
+            key={key}
+            className={`league-nav-tab ${tab === key ? "active" : ""}`}
+            onClick={() => handleTab(key)}
+            disabled={disabled}
+            type="button"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-      {/* More dropdown */}
+      {/* More dropdown — outside the scrolling container so it isn't clipped */}
       <div ref={moreRef} style={{ position: "relative" }} className="league-nav-more">
         <button
           className={`league-nav-tab ${activeInMore ? "active" : ""}`}
@@ -139,3 +141,4 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
     </div>
   );
 }
+

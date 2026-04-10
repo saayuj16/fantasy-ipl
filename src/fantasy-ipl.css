@@ -1352,19 +1352,24 @@ tbody tr:last-child td { border-bottom: none; }
 }
 
 /* ── League nav (ESPN secondary nav bar) ────────────────────── */
-.league-nav {
+.league-nav-wrapper {
+  display: flex;
+  align-items: center;
   background: var(--bg2);
   border-bottom: 1px solid var(--border);
+  margin: 0 -16px;
+  position: sticky;
+  top: 52px;
+  z-index: 190;
+}
+.league-nav {
   display: flex;
   align-items: center;
   gap: 0;
   padding: 0 4px;
-  margin: 0 -16px;
+  flex: 1;
   overflow-x: auto;
   scrollbar-width: none;
-  position: sticky;
-  top: 52px;
-  z-index: 190;
 }
 .league-nav::-webkit-scrollbar { display: none; }
 
