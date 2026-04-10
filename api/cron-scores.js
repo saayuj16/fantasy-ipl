@@ -256,7 +256,8 @@ const CRICBUZZ_NAME_ALIASES = {
 // Fuzzy match API name → our player object
 function matchPlayerName(apiName, players) {
   if (!apiName) return null;
-  const raw = apiName.toLowerCase().trim();
+  // Strip Impact Player tag "(IP)" that Cricbuzz appends to substitutes
+  const raw = apiName.toLowerCase().trim().replace(/\s*\(ip\)\s*$/i, "");
   // Normalise through alias map so Cricbuzz spellings match our stored names
   const api = CRICBUZZ_NAME_ALIASES[raw] || raw;
 
