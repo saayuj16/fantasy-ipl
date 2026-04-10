@@ -731,22 +731,14 @@ module.exports = async function handler(req, res) {
         log.push(`Match ${match.matchId} scorecard keys: [${topKeys.join(", ")}] | innings[0] keys: [${inningsKeys.join(", ")}] | batsman[0] keys: [${firstBat ? Object.keys(firstBat).join(", ") : "none"}] | bowler[0] keys: [${firstBowl ? Object.keys(firstBowl).join(", ") : "none"}]`);
         const parsed = parseScorecardStats(sc);
         const fixture = findFixture(match.team1, match.team2);
-        // Determine which team code is home vs away from the fixture lookup.
-        let homeTeam, awayTeam, homeWeek, awayWeek;
-        if (fixture) {
-          // fixture.home/away are the canonical team codes; use them directly.
-          homeTeam = fixture.home;
-          awayTeam = fixture.away;
-          homeWeek = Math.min(fixture.homeGame, LEAGUE_WEEK_COUNT);
-          awayWeek = Math.min(fixture.awayGame, LEAGUE_WEEK_COUNT);
-        } else {
-          // Unknown fixture: use normalised names so team-match in processLeague
-          // can still skip unrecognised players rather than misrouting them.
-          homeTeam = normaliseTeam(match.team1);
-          awayTeam = normaliseTeam(match.team2);
-          homeWeek = awayWeek = getCurrentWeek();
-          log.push(`WARNING: no fixture found for ${homeTeam} vs ${awayTeam} (match ${match.matchId})`);
+        if (!fixture) {
+          log.push(`WARNING: no fixture found for ${normaliseTeam(match.team1)} vs ${normaliseTeam(match.team2)} (match ${match.matchId}) — skipped`);
+          continue;
         }
+        const homeTeam = fixture.home;
+        const awayTeam = fixture.away;
+        const homeWeek = Math.min(fixture.homeGame, LEAGUE_WEEK_COUNT);
+        const awayWeek = Math.min(fixture.awayGame, LEAGUE_WEEK_COUNT);
         matchesData.push({ stats: parsed, homeTeam, awayTeam, homeWeek, awayWeek });
         log.push(`Parsed match ${match.matchId} (${homeTeam} wk${homeWeek} vs ${awayTeam} wk${awayWeek}): ${Object.keys(parsed).length} players`);
       } catch (e) {
