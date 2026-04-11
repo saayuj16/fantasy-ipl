@@ -196,6 +196,16 @@ export function ScoreEntryPage({ leagueCode }) {
     const statsByWeek = {};
     const pointsByWeek = {};
     for (const [pid, stat] of Object.entries(currentStats)) {
+      // In match mode, only process players from the two fixture IPL teams.
+      // Loading a cross-week match (e.g. homeGame=4 / awayGame=3) pulls stats
+      // from both fantasy-week buckets, which includes other teams' players.
+      // Without this guard those players fall through to the `week` fallback
+      // (current league week) and their old-week stats get written into the
+      // wrong fantasy week, silently corrupting scores.
+      if (iplFixture) {
+        const iplTeam = playerIplTeam[String(pid)] || "";
+        if (iplTeam !== iplFixture.home && iplTeam !== iplFixture.away) continue;
+      }
       const normalized = {
         bat:  { runs: n(stat.bat?.runs), balls: n(stat.bat?.balls), fours: n(stat.bat?.fours), sixes: n(stat.bat?.sixes), out: !!stat.bat?.out },
         bowl: { overs: n(stat.bowl?.overs), runs: n(stat.bowl?.runs), wkts: n(stat.bowl?.wkts), maidens: n(stat.bowl?.maidens), dots: n(stat.bowl?.dots) },
