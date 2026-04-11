@@ -613,6 +613,133 @@ async function maybeNotifyLineupDeadline(db, leagueCode) {
   });
 }
 
+// ── Server-side auto-lineup (once per week, after deadline passes) ──
+// For teams that have no starters set for the current week, carry forward
+// from the previous week (validating roster membership) or auto-fill greedily.
+async function maybeAutoSetLineups(db, leagueCode) {
+  const code = leagueCode.toUpperCase();
+  const [lgSnap, roomSnap] = await Promise.all([
+    db.ref(`leagues/${code}/season`).once("value"),
+    db.ref(`rooms/${code}`).once("value"),
+  ]);
+  const season = lgSnap.val();
+  const room   = roomSnap.val();
+  if (!season || !room) return;
+
+  const weekStartTime = season.weekStartTime;
+  const week = season.week;
+  if (!weekStartTime || !week) return;
+
+  const now = Date.now();
+  // Only run after the deadline has passed
+  if (now < weekStartTime) return;
+  // Only run once per week — check guard flag
+  if (season.lineupAutoSetWeek === week) return;
+
+  // Mark as run first to prevent double-run from concurrent cron calls
+  await db.ref(`leagues/${code}/season/lineupAutoSetWeek`).set(week);
+
+  const playerMap = room.players || {};
+  const teams     = room.teams   || [];
+
+  const [curLineupsSnap, prevLineupsSnap] = await Promise.all([
+    db.ref(`leagues/${code}/season/lineups/${week}`).once("value"),
+    week > 1 ? db.ref(`leagues/${code}/season/lineups/${week - 1}`).once("value") : Promise.resolve(null),
+  ]);
+  const curLineups  = curLineupsSnap.val()  || {};
+  const prevLineups = prevLineupsSnap?.val() || {};
+
+  const SLOT_DEFS = [
+    { id: "wk1",   eligible: ["WK"]                                  },
+    { id: "bat1",  eligible: ["BAT", "WK"]                           },
+    { id: "bat2",  eligible: ["BAT", "WK"]                           },
+    { id: "bat3",  eligible: ["BAT", "WK"]                           },
+    { id: "bowl1", eligible: ["BOWL"]                                 },
+    { id: "bowl2", eligible: ["BOWL"]                                 },
+    { id: "bowl3", eligible: ["BOWL"]                                 },
+    { id: "ar1",   eligible: ["ALR", "ALLROUND"]                      },
+    { id: "ar2",   eligible: ["ALR", "ALLROUND"]                      },
+    { id: "flex1", eligible: ["BAT","BOWL","ALR","ALLROUND","WK"]     },
+    { id: "flex2", eligible: ["BAT","BOWL","ALR","ALLROUND","WK"]     },
+  ];
+
+  const normRole = r => (!r ? "" : r === "ALLROUND" ? "ALR" : r);
+  const canFill  = (player, slotDef) => {
+    const role = normRole(player.role);
+    return slotDef.eligible.includes(role) || slotDef.eligible.includes(player.role);
+  };
+
+  const autoFill = (roster) => {
+    const assign = {};
+    const used   = new Set();
+    for (const slotDef of SLOT_DEFS) {
+      const c = roster.find(p => !used.has(String(p.id)) && canFill(p, slotDef));
+      if (c) { assign[slotDef.id] = String(c.id); used.add(String(c.id)); }
+    }
+    const starters = Object.values(assign);
+    const batAlr   = roster.filter(p => starters.includes(String(p.id)) && ["BAT","ALR","ALLROUND"].includes(p.role));
+    const capId    = batAlr[0]?.id != null ? String(batAlr[0].id) : (starters[0] ?? null);
+    const vcIdVal  = batAlr[1]?.id != null ? String(batAlr[1].id) : (starters[1] ?? null);
+    return { slotAssignments: assign, starters, captainId: capId, vcId: vcIdVal };
+  };
+
+  const dbUpdates   = {};
+  const autoSetTeams = [];
+
+  for (const team of teams) {
+    const slotName   = team.name;
+    const existing   = curLineups[slotName];
+    const hasStarters = (existing?.starters || []).length > 0;
+    if (hasStarters) continue; // already has a lineup — leave it alone
+
+    const rosterIds = new Set((team.squadIds || []).map(String));
+    const roster    = [...rosterIds].map(id => playerMap[id]).filter(Boolean);
+    if (roster.length === 0) continue;
+
+    // 1. Try carry-forward from previous week
+    let lineupToSet = null;
+    const prev          = prevLineups[slotName];
+    const prevHasSlots  = prev?.slotAssignments && Object.keys(prev.slotAssignments).length > 0;
+    if (prevHasSlots) {
+      const validSlots = {};
+      Object.entries(prev.slotAssignments).forEach(([sid, pid]) => {
+        if (rosterIds.has(String(pid))) validSlots[sid] = String(pid);
+      });
+      const starters = Object.values(validSlots).filter(Boolean);
+      if (starters.length > 0) {
+        const capId   = rosterIds.has(String(prev.captainId)) ? String(prev.captainId) : null;
+        const vcIdVal = rosterIds.has(String(prev.vcId))      ? String(prev.vcId)      : null;
+        lineupToSet = { slotAssignments: validSlots, starters, captainId: capId, vcId: vcIdVal, carriedFrom: week - 1 };
+      }
+    }
+
+    // 2. Fall back to greedy auto-fill
+    if (!lineupToSet) {
+      const filled = autoFill(roster);
+      lineupToSet  = { ...filled, autoFilled: true };
+    }
+
+    const base = `leagues/${code}/season/lineups/${week}/${slotName}`;
+    dbUpdates[`${base}/slotAssignments`] = lineupToSet.slotAssignments;
+    dbUpdates[`${base}/starters`]        = lineupToSet.starters;
+    dbUpdates[`${base}/captainId`]       = lineupToSet.captainId || null;
+    dbUpdates[`${base}/vcId`]            = lineupToSet.vcId      || null;
+    if (lineupToSet.carriedFrom != null) dbUpdates[`${base}/carriedFrom`] = lineupToSet.carriedFrom;
+    if (lineupToSet.autoFilled)          dbUpdates[`${base}/autoFilled`]  = true;
+    autoSetTeams.push(slotName);
+  }
+
+  if (!autoSetTeams.length) return;
+
+  await db.ref().update(dbUpdates);
+
+  await db.ref(`leagues/${code}/activity`).push().set({
+    type:  "lineup",
+    text:  `Auto-lineup set for Week ${week}: ${autoSetTeams.join(", ")}`,
+    at:    Date.now(),
+  });
+}
+
 // ── Auto-process waiver claims for one league ─────────────────
 async function processWaivers(db, leagueCode) {
   const code = leagueCode.toUpperCase();
@@ -808,6 +935,11 @@ module.exports = async function handler(req, res) {
         await maybeNotifyLineupDeadline(db, code);
       } catch (e) {
         log.push(`League ${code} lineup deadline notify failed: ${e.message}`);
+      }
+      try {
+        await maybeAutoSetLineups(db, code);
+      } catch (e) {
+        log.push(`League ${code} auto-lineup failed: ${e.message}`);
       }
     }
 
