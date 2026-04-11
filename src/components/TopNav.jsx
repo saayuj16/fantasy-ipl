@@ -23,14 +23,20 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
   const [isHost,         setIsHost]         = useState(false);
   const [incomingTrades, setIncomingTrades] = useState(0);
   const [moreOpen,       setMoreOpen]       = useState(false);
-  const moreRef = useRef(null);
+  // Fixed-position coords for the dropdown so it escapes the nav's overflow clip
+  const [dropdownCoords, setDropdownCoords] = useState({ top: 0, right: 0 });
+  const moreRef       = useRef(null);
+  const moreBtnRef    = useRef(null);
   const uid = auth.currentUser?.uid;
 
   useEffect(() => {
     if (!uid || !leagueCode) return;
     const code = leagueCode.toUpperCase();
-    // Check ownerUid once (get, not onValue) so it's fast
+    // Check both ownerUid (league) and hostId (room) — same criteria as ScoreEntryPage
     get(ref(db, `leagues/${code}/ownerUid`)).then(s => {
+      if (s.val() === uid) setIsHost(true);
+    });
+    get(ref(db, `rooms/${code}/hostId`)).then(s => {
       if (s.val() === uid) setIsHost(true);
     });
     const u1 = onValue(ref(db, `rooms/${code}/slots`), snap => {
@@ -38,10 +44,11 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
       const myEntry = Object.entries(slots).find(([, v]) => v?.claimedBy === uid);
       const mySlot = myEntry?.[0];
       if (!mySlot) return;
-      onValue(ref(db, `leagues/${code}/season/trades`), tradesSnap => {
+      const u2 = onValue(ref(db, `leagues/${code}/season/trades`), tradesSnap => {
         const trades = tradesSnap.val() || {};
         setIncomingTrades(Object.values(trades).filter(t => t.toTeam === mySlot && t.status === "pending").length);
       });
+      return () => u2();
     });
     return () => { u1(); };
   }, [uid, leagueCode]);
@@ -64,6 +71,16 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
   const activeInMore = moreTabs.find(t => t.key === tab);
   const handleTab = (key) => { setTab(key); setMoreOpen(false); };
 
+  const handleMoreToggle = () => {
+    // Compute fixed position before opening so the dropdown escapes the nav's
+    // overflow-x:auto clip (which forces overflow-y to non-visible).
+    if (!moreOpen && moreBtnRef.current) {
+      const r = moreBtnRef.current.getBoundingClientRect();
+      setDropdownCoords({ top: r.bottom + 2, right: window.innerWidth - r.right });
+    }
+    setMoreOpen(v => !v);
+  };
+
   return (
     <div className="league-nav">
       {primaryTabs.map(({ key, label }) => (
@@ -81,8 +98,9 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
       {/* More dropdown */}
       <div ref={moreRef} style={{ position: "relative" }} className="league-nav-more">
         <button
+          ref={moreBtnRef}
           className={`league-nav-tab ${activeInMore ? "active" : ""}`}
-          onClick={() => setMoreOpen(v => !v)}
+          onClick={handleMoreToggle}
           disabled={disabled}
           type="button"
           style={{ position: "relative" }}
@@ -101,9 +119,9 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
 
         {moreOpen && (
           <div style={{
-            position: "absolute", top: "calc(100% + 2px)", right: 0,
+            position: "fixed", top: dropdownCoords.top, right: dropdownCoords.right,
             background: "var(--bg3)", border: "1px solid var(--border2)",
-            borderRadius: "var(--radius)", zIndex: 300,
+            borderRadius: "var(--radius)", zIndex: 9999,
             minWidth: 180, overflow: "hidden",
             boxShadow: "var(--shadow-lg)",
           }}>
