@@ -733,11 +733,97 @@ async function maybeAutoSetLineups(db, leagueCode) {
 
   await db.ref().update(dbUpdates);
 
+  // After writing the new lineups, recalculate teamPoints for the full week so
+  // the matchup scores reflect the just-set starters (not the stale 0 from when
+  // scores were last synced before any lineup existed).
+  const [pointsSnap, allLineupsSnap, schedSnap] = await Promise.all([
+    db.ref(`leagues/${code}/season/playerPoints/${week}`).once("value"),
+    db.ref(`leagues/${code}/season/lineups/${week}`).once("value"),
+    db.ref(`leagues/${code}/season/schedule/${week}`).once("value"),
+  ]);
+  const playerPoints = pointsSnap.val() || {};
+  const allLineups   = allLineupsSnap.val() || {};
+  const schedWeek    = schedSnap.val();
+
+  const teamTotals = {};
+  for (const [teamName, lineup] of Object.entries(allLineups)) {
+    const starters  = (lineup?.starters || []).map(String);
+    const captainId = lineup?.captainId ? String(lineup.captainId) : null;
+    const vcId      = lineup?.vcId      ? String(lineup.vcId)      : null;
+    let total = 0;
+    for (const pid of starters) {
+      const base = playerPoints[pid] || 0;
+      const mult = pid === captainId ? 2 : pid === vcId ? 1.5 : 1;
+      total += base * mult;
+    }
+    teamTotals[teamName] = Math.round(total);
+  }
+
+  const scoreUpdates = {
+    [`leagues/${code}/season/teamPoints/${week}`]: teamTotals,
+  };
+  if (schedWeek?.matchups) {
+    scoreUpdates[`leagues/${code}/season/schedule/${week}/matchups`] = schedWeek.matchups.map(m => ({
+      ...m,
+      homePoints: teamTotals[m.home] ?? m.homePoints ?? null,
+      awayPoints: teamTotals[m.away] ?? m.awayPoints ?? null,
+    }));
+  }
+  await db.ref().update(scoreUpdates);
+
   await db.ref(`leagues/${code}/activity`).push().set({
     type:  "lineup",
     text:  `Auto-lineup set for Week ${week}: ${autoSetTeams.join(", ")}`,
     at:    Date.now(),
   });
+}
+
+// ── Recalculate teamPoints for current week on every cron pass ─
+// Ensures matchup scores stay accurate even when a lineup is set *after*
+// the last score sync (e.g. auto-lineup fires between score syncs).
+async function maybeRecalcTeamPoints(db, leagueCode) {
+  const code = leagueCode.toUpperCase();
+  const seasonSnap = await db.ref(`leagues/${code}/season`).once("value");
+  const season = seasonSnap.val();
+  if (!season) return;
+  const week = season.week;
+  if (!week) return;
+
+  const [pointsSnap, lineupsSnap, schedSnap] = await Promise.all([
+    db.ref(`leagues/${code}/season/playerPoints/${week}`).once("value"),
+    db.ref(`leagues/${code}/season/lineups/${week}`).once("value"),
+    db.ref(`leagues/${code}/season/schedule/${week}`).once("value"),
+  ]);
+  const playerPoints = pointsSnap.val();
+  const lineups      = lineupsSnap.val();
+  const schedWeek    = schedSnap.val();
+  if (!playerPoints || !lineups) return; // no scores yet, nothing to do
+
+  const teamTotals = {};
+  for (const [teamName, lineup] of Object.entries(lineups)) {
+    const starters  = (lineup?.starters || []).map(String);
+    const captainId = lineup?.captainId ? String(lineup.captainId) : null;
+    const vcId      = lineup?.vcId      ? String(lineup.vcId)      : null;
+    let total = 0;
+    for (const pid of starters) {
+      const base = playerPoints[pid] || 0;
+      const mult = pid === captainId ? 2 : pid === vcId ? 1.5 : 1;
+      total += base * mult;
+    }
+    teamTotals[teamName] = Math.round(total);
+  }
+
+  const updates = {
+    [`leagues/${code}/season/teamPoints/${week}`]: teamTotals,
+  };
+  if (schedWeek?.matchups) {
+    updates[`leagues/${code}/season/schedule/${week}/matchups`] = schedWeek.matchups.map(m => ({
+      ...m,
+      homePoints: teamTotals[m.home] ?? m.homePoints ?? null,
+      awayPoints: teamTotals[m.away] ?? m.awayPoints ?? null,
+    }));
+  }
+  await db.ref().update(updates);
 }
 
 // ── Auto-process waiver claims for one league ─────────────────
@@ -940,6 +1026,11 @@ module.exports = async function handler(req, res) {
         await maybeAutoSetLineups(db, code);
       } catch (e) {
         log.push(`League ${code} auto-lineup failed: ${e.message}`);
+      }
+      try {
+        await maybeRecalcTeamPoints(db, code);
+      } catch (e) {
+        log.push(`League ${code} teamPoints recalc failed: ${e.message}`);
       }
     }
 
