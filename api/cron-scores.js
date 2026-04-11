@@ -411,6 +411,23 @@ const IPL_SCHEDULE = [
   { home:"KKR",  away:"DC",   homeGame:14, awayGame:14 },
 ];
 
+// Player IDs are assigned in contiguous team blocks matching src/players.js.
+// Used as a fallback when room.players entries lack the team field.
+function teamFromPlayerId(id) {
+  const n = Number(id);
+  if (n >=   1 && n <=  25) return "CSK";
+  if (n >=  26 && n <=  50) return "DC";
+  if (n >=  51 && n <=  75) return "GT";
+  if (n >=  76 && n <=  99) return "KKR";
+  if (n >= 100 && n <= 124) return "LSG";
+  if (n >= 125 && n <= 149) return "MI";
+  if (n >= 150 && n <= 174) return "PBKS";
+  if (n >= 175 && n <= 199) return "RR";
+  if (n >= 200 && n <= 224) return "RCB";
+  if (n >= 225 && n <= 249) return "SRH";
+  return null;
+}
+
 // Normalise team names from Cricbuzz (full names or variants) → our short codes.
 const TEAM_NAME_MAP = {
   "rajasthan royals":         "RR",
@@ -471,8 +488,8 @@ async function processLeague(db, leagueCode, matchesData) {
       if (!player) { unmatchedNames.push(apiName); continue; }
       totalMatched++;
       const pid = String(player.id);
-      // Use team from scorecard (stat.iplTeam) when player.team is missing in Firebase
-      const playerTeam = player.team || stat.iplTeam;
+      // Fall back to ID-range lookup when room.players entry lacks team field
+      const playerTeam = player.team || teamFromPlayerId(player.id) || stat.iplTeam;
       let week;
       if (playerTeam === matchData.homeTeam)      week = matchData.homeWeek;
       else if (playerTeam === matchData.awayTeam) week = matchData.awayWeek;
