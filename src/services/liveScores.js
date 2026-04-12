@@ -57,25 +57,24 @@ export async function fetchRecentMatches() {
   return extractIplMatches(data, "recent");
 }
 
-// ── Get all matches in a series (for full-season sync) ────────
-// Tries several Cricbuzz API endpoint patterns — different RapidAPI
-// plan versions expose different paths.  Returns raw API data.
-export async function fetchSeriesMatches(seriesId) {
-  const paths = [
-    `/series/v1/${seriesId}/matches`,   // some plan versions
-    `/series/v1/${seriesId}`,            // most common
-    `/schedule/v1/series?seriesId=${seriesId}`,
-  ];
-  let lastErr;
-  for (const path of paths) {
-    try {
-      return await apiFetch(path);
-    } catch (e) {
-      lastErr = e;
-      if (!e.message.includes("404")) throw e; // non-404 = real error, stop trying
-    }
+// ── Get ALL IPL matches available from the API ─────────────────
+// For an ongoing tournament, Cricbuzz's live + recent endpoints
+// typically return every match in the current series, not just
+// the past few days.  Fetch both and deduplicate by matchId.
+export async function fetchAllIplMatches() {
+  const [liveFetch, recentFetch] = await Promise.allSettled([
+    fetchLiveMatches(),
+    fetchRecentMatches(),
+  ]);
+  const live   = liveFetch.status   === "fulfilled" ? liveFetch.value   : [];
+  const recent = recentFetch.status === "fulfilled" ? recentFetch.value : [];
+  // Deduplicate: live takes precedence over recent for the same matchId
+  const seen = new Set();
+  const all = [];
+  for (const m of [...live, ...recent]) {
+    if (m.matchId && !seen.has(m.matchId)) { seen.add(m.matchId); all.push(m); }
   }
-  throw lastErr;
+  return all;
 }
 export async function fetchScorecard(matchId) {
   return apiFetch(`/mcenter/v1/${matchId}/scard`);

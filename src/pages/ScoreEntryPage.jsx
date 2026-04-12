@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { auth, db } from "../firebase";
 import { ref, onValue, get, update } from "firebase/database";
 import { calcPlayerPoints } from "../services/scoring";
-import { LiveScorePoller, matchPlayerName, fetchScorecard, parseScorecardToStats, fetchSeriesMatches } from "../services/liveScores";
+import { LiveScorePoller, matchPlayerName, fetchScorecard, parseScorecardToStats, fetchAllIplMatches } from "../services/liveScores";
 import { IPL_2026_MATCHES, gameRoundToFantasyWeek } from "../services/iplSchedule";
 import { players as ALL_PLAYERS } from "../players";
 
@@ -415,68 +415,26 @@ export function ScoreEntryPage({ leagueCode }) {
   }, [selectedMatch, manualMatchId, allPlayers]);
 
   // ── Full-season sync ───────────────────────────────────────────
-  // 1. Tries the Cricbuzz series endpoint to get all season match IDs.
-  //    Falls back to the already-loaded recent/live match list if the
-  //    series endpoint isn't available on this API plan.
-  // 2. For each completed match, fetches its scorecard and writes stats
-  //    to the correct fantasy week(s) via pushAllScores.
+  // Directly fetches live + recent IPL matches from Cricbuzz (no series
+  // endpoint needed).  For an ongoing tournament Cricbuzz returns every
+  // match in the current series from both endpoints combined.
   const syncFullSeason = useCallback(async () => {
     if (!leagueCode) return;
-    setSyncProgress({ done: 0, total: 0, msg: "Discovering completed IPL matches…" });
-
-    let completed = [];
+    setSyncProgress({ done: 0, total: 0, msg: "Fetching IPL match list from Cricbuzz…" });
 
     try {
-      // Try the series endpoint first — gives us the full season history
-      const anyMatch = liveMatches[0];
-      const seriesId = anyMatch?.seriesId;
-      if (seriesId) {
-        setSyncProgress({ done: 0, total: 0, msg: `Fetching all IPL matches for series ${seriesId}…` });
-        try {
-          const seriesData = await fetchSeriesMatches(seriesId);
+      const allMatches = await fetchAllIplMatches();
 
-          // Parse — Cricbuzz returns several possible shapes:
-          //  • matchDetails[].matchDetailsMap.match[].matchInfo  (series page)
-          //  • typeMatches[].seriesMatches[].seriesAdWrapper.matches[].matchInfo  (schedule page)
-          const allInfos = [];
-          for (const detail of seriesData?.matchDetails || []) {
-            for (const m of detail?.matchDetailsMap?.match || []) {
-              if (m.matchInfo) allInfos.push(m.matchInfo);
-            }
-          }
-          // Try schedule-style response
-          for (const type of seriesData?.typeMatches || []) {
-            for (const series of type.seriesMatches || []) {
-              for (const m of series?.seriesAdWrapper?.matches || []) {
-                if (m.matchInfo) allInfos.push(m.matchInfo);
-              }
-            }
-          }
-
-          completed = allInfos.filter(m => {
-            const state  = (m.state  || "").toLowerCase();
-            const status = (m.status || "").toLowerCase();
-            return state === "complete" || status.includes("won") || status.includes("tied") || status.includes("no result");
-          });
-        } catch (seriesErr) {
-          console.warn("Series endpoint unavailable:", seriesErr.message);
-        }
-      }
-
-      // Fall back to the already-loaded match list (live + recent)
-      if (!completed.length) {
-        setSyncProgress({ done: 0, total: 0, msg: "Series endpoint unavailable — syncing from recently completed matches only…" });
-        completed = liveMatches.filter(m => {
-          const state  = (m.state  || "").toLowerCase();
-          const status = (m.status || "").toLowerCase();
-          return m.matchState === "recent" ||
-                 state === "complete" ||
-                 status.includes("won") || status.includes("tied");
-        });
-      }
+      const completed = allMatches.filter(m => {
+        const state  = (m.state  || "").toLowerCase();
+        const status = (m.status || "").toLowerCase();
+        return m.matchState === "recent" ||
+               state === "complete" ||
+               status.includes("won") || status.includes("tied") || status.includes("no result");
+      });
 
       if (!completed.length) {
-        setSyncProgress({ done: 0, total: 0, msg: "⚠ No completed matches found. Make sure the match list has loaded (the API key must be set and the page refreshed)." });
+        setSyncProgress({ done: 0, total: 0, msg: "⚠ No completed IPL matches returned by the API. The Cricbuzz recent-matches endpoint may not include this season's history — try fetching individual matches via the match ID input above." });
         return;
       }
 
@@ -538,7 +496,7 @@ export function ScoreEntryPage({ leagueCode }) {
     } catch (e) {
       setSyncProgress(p => ({ ...(p || {}), msg: `✗ Sync failed: ${e.message}` }));
     }
-  }, [leagueCode, liveMatches, allPlayers, pushAllScores]);
+  }, [leagueCode, allPlayers, pushAllScores]);
 
   useEffect(() => () => pollerRef.current?.stop(), []);
 
