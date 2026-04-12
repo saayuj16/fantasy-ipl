@@ -564,140 +564,67 @@ export function ScoreEntryPage({ leagueCode }) {
 
   const hasKey = !!apiKey;
 
+  // Reusable progress bar + message for sync
+  const SyncStatus = syncProgress ? (
+    <div>
+      {syncProgress.total > 0 && (
+        <div style={{ height: 4, background: "var(--border2)", borderRadius: 2, marginBottom: 6, overflow: "hidden" }}>
+          <div style={{
+            height: "100%", borderRadius: 2, transition: "width 0.3s",
+            background: syncProgress.msg?.startsWith("✓") ? "var(--green)" : "var(--gold)",
+            width: `${Math.round((syncProgress.done / syncProgress.total) * 100)}%`,
+          }} />
+        </div>
+      )}
+      <div style={{
+        fontSize: 12, padding: "6px 10px", borderRadius: "var(--radius-sm)", border: "1px solid",
+        background:    syncProgress.msg?.startsWith("✓") ? "rgba(74,222,128,0.08)"  : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "rgba(248,113,113,0.08)"  : "rgba(245,166,35,0.08)",
+        color:         syncProgress.msg?.startsWith("✓") ? "var(--green)"            : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "var(--red)"               : "var(--gold)",
+        borderColor:   syncProgress.msg?.startsWith("✓") ? "rgba(74,222,128,0.2)"   : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "rgba(248,113,113,0.2)"   : "rgba(245,166,35,0.2)",
+      }}>
+        {syncProgress.total > 0 && `${syncProgress.done}/${syncProgress.total} · `}{syncProgress.msg}
+      </div>
+    </div>
+  ) : null;
+
   return (
     <div>
-      {/* ── Header ── */}
+      {/* ── Combined header + action panel ── */}
       <div className="panel" style={{ marginBottom: 12 }}>
         <div className="panel-head">
           <div>
             <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'Playfair Display', Georgia, serif" }}>
               Score Entry
-              {apiStatus === "live" && (
-                <span style={{ marginLeft: 10, fontSize: 11, color: "var(--green)", fontFamily: "sans-serif", fontWeight: 700 }}>
-                  ● LIVE
-                </span>
-              )}
-              {apiStatus === "pulling" && (
-                <span style={{ marginLeft: 10, fontSize: 11, color: "var(--gold)", fontFamily: "sans-serif" }}>
-                  ● Connecting…
-                </span>
-              )}
+              {apiStatus === "live" && <span style={{ marginLeft: 10, fontSize: 11, color: "var(--green)", fontFamily: "sans-serif", fontWeight: 700 }}>● LIVE</span>}
+              {apiStatus === "pulling" && <span style={{ marginLeft: 10, fontSize: 11, color: "var(--gold)", fontFamily: "sans-serif" }}>● Connecting…</span>}
             </div>
             <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 2 }}>
-              {lastPoll ? `Last updated ${lastPoll.toLocaleTimeString()}` : "Host admin · Stats auto-save as you type"}
+              {lastPoll ? `Updated ${lastPoll.toLocaleTimeString()}` : "Stats auto-save as you type"}
             </div>
           </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <span className="label">IPL Match</span>
-                <select value={iplMatchNum} onChange={e => { setIplMatchNum(e.target.value); setStats({}); setStatus(""); }}>
-                  <option value="">— manual week —</option>
-                  {IPL_2026_MATCHES.map(m => (
-                    <option key={m.match} value={m.match}>
-                      M{m.match}: {m.home} (G{m.homeGame}) vs {m.away} (G{m.awayGame}) · {m.date}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {!iplMatchNum && (
-                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                  <span className="label">Week</span>
-                  <select value={week} onChange={e => setWeek(Number(e.target.value))}>
-                    {Array.from({ length: 12 }, (_, i) => i + 1).map(w => (
-                      <option key={w} value={w}>Week {w}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              {iplFixture && (() => {
-                const hw = gameRoundToFantasyWeek(iplFixture.homeGame);
-                const aw = gameRoundToFantasyWeek(iplFixture.awayGame);
-                const isCrossWeek = hw !== aw;
-                return (
-                  <div style={{
-                    fontSize: 12, padding: "4px 10px", borderRadius: "var(--radius-sm)",
-                    background: isCrossWeek ? "rgba(245,166,35,0.12)" : "rgba(245,166,35,0.08)",
-                    border: isCrossWeek ? "1px solid rgba(245,166,35,0.4)" : "1px solid rgba(245,166,35,0.2)",
-                    color: "var(--text-dim)",
-                  }}>
-                    {isCrossWeek && <span style={{ fontWeight: 700, color: "var(--gold)", marginRight: 6 }}>Cross-week match:</span>}
-                    <span>{iplFixture.home} → <strong style={{ color: "var(--gold)" }}>Wk {hw}</strong></span>
-                    <span style={{ margin: "0 6px", opacity: 0.4 }}>·</span>
-                    <span>{iplFixture.away} → <strong style={{ color: "var(--gold)" }}>Wk {aw}</strong></span>
-                  </div>
-                );
-              })()}
-            </div>
+          <div style={{ display: "flex", gap: 8 }}>
             <button className="primary" onClick={saveAllScores} disabled={saving}>
               {saving ? "Saving…" : "Save Now"}
             </button>
           </div>
         </div>
-        {status && (
-          <div style={{ padding: "8px 16px", fontSize: 13, borderTop: "1px solid var(--border)",
-            color: status.startsWith("✓") ? "var(--green)" : "var(--gold)" }}>
-            {status}
-          </div>
-        )}
-      </div>
 
-      {/* ── Live API Panel ── */}
-      <div className="panel" style={{ marginBottom: 12 }}>
-        <div className="panel-head">
-          <div style={{ fontWeight: 700, fontSize: 14 }}>
-            🔴 Live Score API
-          </div>
-          {hasKey && (
-            <button className="mini danger" onClick={() => { localStorage.removeItem("cricket_api_key"); setApiKey(""); }} type="button">
-              Remove Key
-            </button>
-          )}
-        </div>
-
-        <div style={{ padding: 14 }}>
-          {!hasKey ? (
-            /* API key setup */
-            <div>
-              <div style={{ fontSize: 13, color: "var(--text-dim)", marginBottom: 12, lineHeight: 1.6 }}>
-                Connect to the <strong style={{ color: "var(--text)" }}>Cricbuzz Cricket API</strong> via RapidAPI to pull live scorecards automatically.
-                Stats will sync every 30 seconds during active matches.
-              </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                <input
-                  className="search-box"
-                  value={apiKeyInput}
-                  onChange={e => setApiKeyInput(e.target.value)}
-                  placeholder="Paste your RapidAPI key…"
-                  type="password"
-                  style={{ flex: 1, minWidth: 200 }}
-                />
-                <button className="primary" onClick={saveApiKey} disabled={!apiKeyInput.trim()} type="button">
-                  Save Key
-                </button>
-              </div>
-              <div style={{ marginTop: 10, fontSize: 11, color: "var(--text-muted)" }}>
-                Get a free key at rapidapi.com → search "Cricbuzz Cricket API" → subscribe to Basic plan.
-                The key is stored only in your browser's localStorage.
-              </div>
-            </div>
-          ) : (
-            /* Match selector + controls */
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {/* Match selector */}
+        <div style={{ padding: 14, borderTop: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 10 }}>
+          {hasKey ? (
+            <>
+              {/* ── Primary action: pick match → fetch ── */}
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                 <select
                   value={selectedMatch}
                   onChange={e => { setSelectedMatch(e.target.value); setManualMatchId(""); }}
-                  style={{ flex: 1, minWidth: 200 }}
+                  style={{ flex: 1, minWidth: 220 }}
                 >
-                  <option value="">— Select IPL match (live or recent) —</option>
+                  <option value="">— Select match —</option>
                   {liveMatches.filter(m => m.matchState === "live").length > 0 && (
                     <optgroup label="🔴 Live">
                       {liveMatches.filter(m => m.matchState === "live").map(m => (
                         <option key={m.matchId} value={m.matchId}>
-                          {m.team1?.teamSName} vs {m.team2?.teamSName}
-                          {m.status ? ` · ${m.status}` : ""}
+                          {m.team1?.teamSName} vs {m.team2?.teamSName}{m.status ? ` · ${m.status}` : ""}
                         </option>
                       ))}
                     </optgroup>
@@ -706,140 +633,164 @@ export function ScoreEntryPage({ leagueCode }) {
                     <optgroup label="✓ Recently Completed">
                       {liveMatches.filter(m => m.matchState === "recent").map(m => (
                         <option key={m.matchId} value={m.matchId}>
-                          {m.team1?.teamSName} vs {m.team2?.teamSName}
-                          {m.status ? ` · ${m.status}` : ""}
+                          {m.team1?.teamSName} vs {m.team2?.teamSName}{m.status ? ` · ${m.status}` : ""}
                         </option>
                       ))}
                     </optgroup>
                   )}
-                  {liveMatches.length === 0 && (
-                    <option disabled value="">Loading matches…</option>
-                  )}
+                  {liveMatches.length === 0 && <option disabled value="">Loading matches…</option>}
                 </select>
 
-                {/* Fetch once — works for completed and live matches */}
-                <button
-                  className="primary"
-                  onClick={fetchOnce}
-                  disabled={(!selectedMatch && !manualMatchId.trim()) || !iplMatchNum}
-                  title={!iplMatchNum ? "Select an IPL Match (top of page) first" : ""}
-                  type="button"
-                >
-                  ⬇ Fetch Scorecard
+                <button className="primary" onClick={fetchOnce}
+                  disabled={(!selectedMatch && !manualMatchId.trim()) || !iplMatchNum} type="button">
+                  ⬇ Fetch &amp; Save
                 </button>
 
-                {/* Continuous poll — only useful for currently live matches */}
                 {!polling ? (
-                  <button
-                    className="secondary"
-                    onClick={startPolling}
-                    disabled={!selectedMatch}
-                    type="button"
-                    title="Poll every 30s — use during live matches only"
-                  >
+                  <button className="secondary" onClick={startPolling} disabled={!selectedMatch || !iplMatchNum}
+                    type="button" title="Auto-refresh every 30s — use for live matches">
                     ▶ Live Poll
                   </button>
                 ) : (
-                  <button className="danger" onClick={stopPolling} type="button">
-                    ■ Stop
-                  </button>
+                  <button className="danger" onClick={stopPolling} type="button">■ Stop</button>
                 )}
+
+                <button className="secondary" onClick={syncFullSeason}
+                  disabled={!liveMatches.length || syncProgress?.msg?.startsWith("[")}
+                  type="button" style={{ whiteSpace: "nowrap" }}
+                  title="Fetch scorecards for every completed match this season">
+                  ⟳ Sync All
+                </button>
               </div>
 
-              {/* Fallback: paste Cricbuzz match ID for older matches not in the dropdown */}
-              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <input
-                  className="search-box"
-                  value={manualMatchId}
-                  onChange={e => { setManualMatchId(e.target.value); setSelectedMatch(""); }}
-                  placeholder="Or paste Cricbuzz match ID for older matches…"
-                  style={{ flex: 1, minWidth: 200 }}
-                />
-                <span style={{ fontSize: 11, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
-                  (from cricbuzz.com URL)
-                </span>
-              </div>
-
-              {/* Warn when a Cricbuzz match is selected but IPL fixture is not yet linked */}
-              {(selectedMatch || manualMatchId.trim()) && !iplMatchNum && (
-                <div style={{ fontSize: 12, color: "var(--gold)", padding: "8px 12px",
-                  background: "rgba(245,166,35,0.08)", borderRadius: "var(--radius-sm)",
-                  border: "1px solid rgba(245,166,35,0.2)" }}>
-                  ⚠ Select the <strong>IPL Match</strong> in the top-left dropdown first.
-                  This tells the system which fantasy week each team's stats belong to
-                  (important for cross-week matches where the two teams play in different weeks).
-                </div>
-              )}
-
-              {pollError && (
-                <div style={{ fontSize: 12, color: "var(--red)", padding: "8px 12px",
-                  background: "rgba(248,113,113,0.08)", borderRadius: "var(--radius-sm)",
-                  border: "1px solid rgba(248,113,113,0.2)" }}>
-                  ⚠ API error: {pollError}
-                  <span style={{ marginLeft: 8, color: "var(--text-dim)" }}>— manual entry still works below</span>
-                </div>
-              )}
-
-              <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
-                ✓ API key set · Select IPL Match above first, then "Fetch Scorecard" · "Live Poll" updates every 30s during active matches
-              </div>
-            </div>
-          )}
-
-          {/* ── Full-season sync — always visible ── */}
-          <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12, marginTop: hasKey ? 12 : 0, display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13, fontWeight: 700 }}>Sync Full Season</div>
-                <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 2 }}>
-                  {hasKey
-                    ? "Fetches scorecards for every completed IPL match this season and writes them to the correct fantasy weeks automatically."
-                    : "Save your RapidAPI key above to enable full-season sync."}
-                </div>
-              </div>
-              <button
-                className="primary"
-                onClick={syncFullSeason}
-                disabled={!hasKey || !liveMatches.length || syncProgress?.msg?.startsWith("[")}
-                type="button"
-                style={{ whiteSpace: "nowrap" }}
-              >
-                ⟳ Sync Full Season
-              </button>
-            </div>
-
-            {syncProgress && (
-              <div>
-                {syncProgress.total > 0 && (
-                  <div style={{ height: 4, background: "var(--border2)", borderRadius: 2, marginBottom: 6, overflow: "hidden" }}>
-                    <div style={{
-                      height: "100%", borderRadius: 2,
-                      background: syncProgress.msg?.startsWith("✓") ? "var(--green)" : "var(--gold)",
-                      width: `${Math.round((syncProgress.done / syncProgress.total) * 100)}%`,
-                      transition: "width 0.3s",
-                    }} />
+              {/* Week routing info — shown once a fixture is auto-detected */}
+              {iplFixture && (() => {
+                const hw = gameRoundToFantasyWeek(iplFixture.homeGame);
+                const aw = gameRoundToFantasyWeek(iplFixture.awayGame);
+                const isCrossWeek = hw !== aw;
+                return (
+                  <div style={{
+                    fontSize: 12, padding: "5px 10px", borderRadius: "var(--radius-sm)",
+                    background: isCrossWeek ? "rgba(245,166,35,0.12)" : "rgba(245,166,35,0.07)",
+                    border: `1px solid ${isCrossWeek ? "rgba(245,166,35,0.4)" : "rgba(245,166,35,0.2)"}`,
+                    color: "var(--text-dim)", display: "flex", alignItems: "center", gap: 8,
+                  }}>
+                    {isCrossWeek && <span style={{ fontWeight: 700, color: "var(--gold)" }}>Cross-week:</span>}
+                    <span>M{iplFixture.match} · {iplFixture.home} → <strong style={{ color: "var(--gold)" }}>Wk {hw}</strong></span>
+                    <span style={{ opacity: 0.3 }}>·</span>
+                    <span>{iplFixture.away} → <strong style={{ color: "var(--gold)" }}>Wk {aw}</strong></span>
+                    <button className="mini" onClick={() => { setIplMatchNum(""); setSelectedMatch(""); setStats({}); setStatus(""); }}
+                      type="button" style={{ marginLeft: "auto", fontSize: 10 }}>✕ Clear</button>
                   </div>
-                )}
-                <div style={{
-                  fontSize: 12, padding: "6px 10px", borderRadius: "var(--radius-sm)",
-                  background: syncProgress.msg?.startsWith("✓") ? "rgba(74,222,128,0.08)"
-                             : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "rgba(248,113,113,0.08)"
-                             : "rgba(245,166,35,0.08)",
-                  color: syncProgress.msg?.startsWith("✓") ? "var(--green)"
-                       : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "var(--red)"
-                       : "var(--gold)",
-                  border: "1px solid",
-                  borderColor: syncProgress.msg?.startsWith("✓") ? "rgba(74,222,128,0.2)"
-                             : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "rgba(248,113,113,0.2)"
-                             : "rgba(245,166,35,0.2)",
-                }}>
-                  {syncProgress.total > 0 && `${syncProgress.done}/${syncProgress.total} · `}
-                  {syncProgress.msg}
+                );
+              })()}
+
+              {/* No fixture auto-detected yet but a Cricbuzz match is chosen */}
+              {(selectedMatch || manualMatchId.trim()) && !iplFixture && (
+                <div style={{ fontSize: 12, color: "var(--gold)" }}>
+                  ⚠ Couldn't match this to a fixture automatically — use the IPL Match selector below.
                 </div>
+              )}
+
+              {/* Sync progress */}
+              {SyncStatus}
+
+              {/* Error */}
+              {pollError && (
+                <div style={{ fontSize: 12, color: "var(--red)", padding: "6px 10px",
+                  background: "rgba(248,113,113,0.08)", borderRadius: "var(--radius-sm)", border: "1px solid rgba(248,113,113,0.2)" }}>
+                  ⚠ {pollError}
+                </div>
+              )}
+
+              {/* Advanced: older match ID + manual fixture override + key removal */}
+              <details style={{ fontSize: 12 }}>
+                <summary style={{ cursor: "pointer", color: "var(--text-dim)", userSelect: "none" }}>Advanced</summary>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <input className="search-box" value={manualMatchId}
+                      onChange={e => { setManualMatchId(e.target.value); setSelectedMatch(""); }}
+                      placeholder="Paste Cricbuzz match ID (for older matches)…"
+                      style={{ flex: 1 }} />
+                  </div>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <span className="label">IPL Match</span>
+                    <select value={iplMatchNum} onChange={e => { setIplMatchNum(e.target.value); setStats({}); setStatus(""); }} style={{ flex: 1 }}>
+                      <option value="">— auto-detect —</option>
+                      {IPL_2026_MATCHES.map(m => (
+                        <option key={m.match} value={m.match}>
+                          M{m.match}: {m.home} vs {m.away} · {m.date}
+                        </option>
+                      ))}
+                    </select>
+                    <button className="mini danger" onClick={() => { localStorage.removeItem("cricket_api_key"); setApiKey(""); }} type="button">
+                      Remove Key
+                    </button>
+                  </div>
+                </div>
+              </details>
+            </>
+          ) : (
+            <>
+              {/* ── No API key: setup + manual selectors ── */}
+              <div style={{ fontSize: 13, color: "var(--text-dim)", lineHeight: 1.6 }}>
+                Connect to the <strong style={{ color: "var(--text)" }}>Cricbuzz Cricket API</strong> via RapidAPI
+                to fetch scorecards automatically and use <strong>Sync All</strong>.
               </div>
-            )}
-          </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <input className="search-box" value={apiKeyInput} onChange={e => setApiKeyInput(e.target.value)}
+                  placeholder="Paste your RapidAPI key…" type="password" style={{ flex: 1, minWidth: 200 }} />
+                <button className="primary" onClick={saveApiKey} disabled={!apiKeyInput.trim()} type="button">Save Key</button>
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                Get a free key at rapidapi.com → search "Cricbuzz Cricket API" → Basic plan. Stored in your browser only.
+              </div>
+              {/* Manual week/match selector for no-API entry */}
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <span className="label">IPL Match</span>
+                <select value={iplMatchNum} onChange={e => { setIplMatchNum(e.target.value); setStats({}); setStatus(""); }}>
+                  <option value="">— manual week —</option>
+                  {IPL_2026_MATCHES.map(m => (
+                    <option key={m.match} value={m.match}>M{m.match}: {m.home} vs {m.away} · {m.date}</option>
+                  ))}
+                </select>
+                {!iplMatchNum && (
+                  <>
+                    <span className="label">Week</span>
+                    <select value={week} onChange={e => setWeek(Number(e.target.value))}>
+                      {Array.from({ length: 12 }, (_, i) => i + 1).map(w => (
+                        <option key={w} value={w}>Week {w}</option>
+                      ))}
+                    </select>
+                  </>
+                )}
+                {iplFixture && (() => {
+                  const hw = gameRoundToFantasyWeek(iplFixture.homeGame);
+                  const aw = gameRoundToFantasyWeek(iplFixture.awayGame);
+                  return (
+                    <span style={{ fontSize: 12, color: "var(--text-dim)" }}>
+                      {iplFixture.home} → <strong style={{ color: "var(--gold)" }}>Wk {hw}</strong>
+                      {hw !== aw && <> · {iplFixture.away} → <strong style={{ color: "var(--gold)" }}>Wk {aw}</strong></>}
+                    </span>
+                  );
+                })()}
+              </div>
+              {/* Sync All disabled until key added */}
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <button className="secondary" disabled type="button" style={{ whiteSpace: "nowrap" }}>⟳ Sync All</button>
+                <span style={{ fontSize: 11, color: "var(--text-dim)" }}>Add API key to enable</span>
+              </div>
+              {SyncStatus}
+            </>
+          )}
         </div>
+
+        {status && (
+          <div style={{ padding: "8px 16px", fontSize: 13, borderTop: "1px solid var(--border)",
+            color: status.startsWith("✓") ? "var(--green)" : status.startsWith("⚠") ? "var(--gold)" : "var(--text)" }}>
+            {status}
+          </div>
+        )}
       </div>
 
       {/* ── Manual stats table ── */}
