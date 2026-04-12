@@ -82,15 +82,19 @@ export async function fetchScorecard(matchId) {
 
 // ── Parse scorecard into per-player stat lines ─────────────────
 // Returns { [playerName]: { bat, bowl, fld } }
-// Handles multiple Cricbuzz API response shapes defensively.
+//
+// Cricbuzz RapidAPI actual shape (confirmed from live response):
+//   { scorecard: [ { inningsid, batsman: [...], bowler: [...] } ] }
+// Legacy shape also handled:
+//   { scoreCard: [ { batTeamDetails: { batsmenData: {...} }, bowlTeamDetails: ... } ] }
 export function parseScorecardToStats(scorecard) {
   const stats = {};
 
-  // Normalise: Cricbuzz returns 'scoreCard' or 'scorecard' depending on version
+  // Resolve innings array — try both key spellings
   let innings = [];
-  if      (Array.isArray(scorecard?.scoreCard))  innings = scorecard.scoreCard;
-  else if (Array.isArray(scorecard?.scorecard))  innings = scorecard.scorecard;
-  else if (Array.isArray(scorecard))             innings = scorecard;
+  if      (Array.isArray(scorecard?.scorecard)) innings = scorecard.scorecard; // actual API
+  else if (Array.isArray(scorecard?.scoreCard)) innings = scorecard.scoreCard; // legacy
+  else if (Array.isArray(scorecard))            innings = scorecard;
 
   const ensure = (name) => {
     if (!name) return null;
@@ -106,19 +110,24 @@ export function parseScorecardToStats(scorecard) {
   };
 
   for (const inning of innings) {
-    // Batting — try batsmenData AND batsmanData (API versions differ)
-    const batsmenObj = inning?.batTeamDetails?.batsmenData
-                    || inning?.batTeamDetails?.batsmanData
-                    || {};
-    for (const batter of Object.values(batsmenObj)) {
-      const name = batter?.batName;
+    // ── Batting ──────────────────────────────────────────────────
+    // Actual API: inning.batsman = array
+    // Legacy API: inning.batTeamDetails.batsmenData = object
+    const batsmen = Array.isArray(inning?.batsman)
+      ? inning.batsman
+      : Object.values(inning?.batTeamDetails?.batsmenData || inning?.batTeamDetails?.batsmanData || {});
+
+    for (const batter of batsmen) {
+      // Actual API: 'name'  |  legacy: 'batName'
+      const name = batter?.name || batter?.batName;
       const k = ensure(name);
       if (!k) continue;
-      stats[k].bat.runs   = batter.runs  ?? 0;
-      stats[k].bat.balls  = batter.balls ?? 0;
-      stats[k].bat.fours  = batter.fours ?? 0;
-      stats[k].bat.sixes  = batter.sixes ?? 0;
-      const howOut = (batter.outDesc || "").toLowerCase();
+      stats[k].bat.runs  = batter.runs  ?? 0;
+      stats[k].bat.balls = batter.balls ?? 0;
+      stats[k].bat.fours = batter.fours ?? 0;
+      stats[k].bat.sixes = batter.sixes ?? 0;
+      // Actual API: 'outdec'  |  legacy: 'outDesc'
+      const howOut = (batter.outdec || batter.outDesc || "").toLowerCase();
       stats[k].bat.out = !!howOut && !howOut.includes("not out") && !howOut.includes("batting") && !howOut.includes("dnb");
 
       if (howOut.includes("c ") || howOut.startsWith("caught")) {
@@ -145,12 +154,14 @@ export function parseScorecardToStats(scorecard) {
       }
     }
 
-    // Bowling — try bowlersData AND bowlerData
-    const bowlersObj = inning?.bowlTeamDetails?.bowlersData
-                    || inning?.bowlTeamDetails?.bowlerData
-                    || {};
-    for (const bowler of Object.values(bowlersObj)) {
-      const name = bowler?.bowlName;
+    // ── Bowling ──────────────────────────────────────────────────
+    // Actual API: inning.bowler = array  |  legacy: bowlTeamDetails.bowlersData
+    const bowlers = Array.isArray(inning?.bowler)
+      ? inning.bowler
+      : Object.values(inning?.bowlTeamDetails?.bowlersData || inning?.bowlTeamDetails?.bowlerData || {});
+
+    for (const bowler of bowlers) {
+      const name = bowler?.name || bowler?.bowlName;
       const k = ensure(name);
       if (!k) continue;
       stats[k].bowl.overs   = parseFloat(bowler.overs)   || 0;
