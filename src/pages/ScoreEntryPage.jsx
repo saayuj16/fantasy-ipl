@@ -407,7 +407,17 @@ export function ScoreEntryPage({ leagueCode }) {
       setStats(updatedStats);
       setApiStatus("live");
       setLastPoll(new Date());
-      setStatus(`✓ Fetched: ${matched} players matched from scorecard.`);
+      const rawCount = Object.keys(apiStats).length;
+      if (rawCount === 0) {
+        setStatus("⚠ Scorecard returned no player data. The match may not have started, or the API response format is unrecognised.");
+      } else {
+        setStatus(`✓ Fetched: ${matched}/${rawCount} players matched from scorecard.${matched === 0 ? " Check browser console for unmatched names." : ""}`);
+        // Log unmatched names to help debug
+        if (matched < rawCount) {
+          const unmatched = Object.keys(apiStats).filter(n => !matchPlayerName(n, allPlayers));
+          console.info("Unmatched scorecard names:", unmatched);
+        }
+      }
     } catch (e) {
       setApiStatus("error");
       setPollError(e?.message || "API error");

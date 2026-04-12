@@ -82,8 +82,15 @@ export async function fetchScorecard(matchId) {
 
 // ── Parse scorecard into per-player stat lines ─────────────────
 // Returns { [playerName]: { bat, bowl, fld } }
+// Handles multiple Cricbuzz API response shapes defensively.
 export function parseScorecardToStats(scorecard) {
   const stats = {};
+
+  // Normalise: Cricbuzz returns 'scoreCard' or 'scorecard' depending on version
+  let innings = [];
+  if      (Array.isArray(scorecard?.scoreCard))  innings = scorecard.scoreCard;
+  else if (Array.isArray(scorecard?.scorecard))  innings = scorecard.scorecard;
+  else if (Array.isArray(scorecard))             innings = scorecard;
 
   const ensure = (name) => {
     if (!name) return null;
@@ -98,10 +105,12 @@ export function parseScorecardToStats(scorecard) {
     return key;
   };
 
-  for (const innings of scorecard?.scoreCard || []) {
-    // Batting
-    for (const batter of innings?.batTeamDetails?.batsmenData
-        ? Object.values(innings.batTeamDetails.batsmenData) : []) {
+  for (const inning of innings) {
+    // Batting — try batsmenData AND batsmanData (API versions differ)
+    const batsmenObj = inning?.batTeamDetails?.batsmenData
+                    || inning?.batTeamDetails?.batsmanData
+                    || {};
+    for (const batter of Object.values(batsmenObj)) {
       const name = batter?.batName;
       const k = ensure(name);
       if (!k) continue;
@@ -109,11 +118,9 @@ export function parseScorecardToStats(scorecard) {
       stats[k].bat.balls  = batter.balls ?? 0;
       stats[k].bat.fours  = batter.fours ?? 0;
       stats[k].bat.sixes  = batter.sixes ?? 0;
-      // Out if dismissal text exists and isn't "not out" / "batting" / "dnb"
       const howOut = (batter.outDesc || "").toLowerCase();
       stats[k].bat.out = !!howOut && !howOut.includes("not out") && !howOut.includes("batting") && !howOut.includes("dnb");
 
-      // Parse fielding from dismissal
       if (howOut.includes("c ") || howOut.startsWith("caught")) {
         const fielder = howOut.replace(/^c\s+/, "").replace(/\s+b\s+\w.*/, "").trim();
         const fk = ensure(fielder);
@@ -138,9 +145,11 @@ export function parseScorecardToStats(scorecard) {
       }
     }
 
-    // Bowling
-    for (const bowler of innings?.bowlTeamDetails?.bowlersData
-        ? Object.values(innings.bowlTeamDetails.bowlersData) : []) {
+    // Bowling — try bowlersData AND bowlerData
+    const bowlersObj = inning?.bowlTeamDetails?.bowlersData
+                    || inning?.bowlTeamDetails?.bowlerData
+                    || {};
+    for (const bowler of Object.values(bowlersObj)) {
       const name = bowler?.bowlName;
       const k = ensure(name);
       if (!k) continue;
@@ -156,31 +165,49 @@ export function parseScorecardToStats(scorecard) {
 }
 
 // ── Fuzzy name match: API names vs our player list ─────────────
-// e.g. "V Kohli" → "Virat Kohli", "MS Dhoni" → "MS Dhoni"
+// Handles "V Kohli", "Virat Kohli", "MS Dhoni", "KL Rahul", etc.
 export function matchPlayerName(apiName, ourPlayers) {
-  if (!apiName) return null;
+  if (!apiName || !ourPlayers?.length) return null;
   const api = apiName.toLowerCase().trim();
 
-  // Exact match
+  // 1. Exact match
   const exact = ourPlayers.find(p => p.name.toLowerCase() === api);
   if (exact) return exact;
 
-  // Last name match
-  const apiLast = api.split(" ").pop();
-  const lastMatches = ourPlayers.filter(p => p.name.toLowerCase().endsWith(apiLast));
+  const parts = api.split(/\s+/);
+  const apiLast = parts[parts.length - 1];
+
+  // 2. Last name only (unique)
+  const lastMatches = ourPlayers.filter(p => p.name.toLowerCase().split(/\s+/).pop() === apiLast);
   if (lastMatches.length === 1) return lastMatches[0];
 
-  // Initial + last name: "V Kohli" → first initial + last name
-  const parts = api.split(" ");
+  // 3. Initial(s) + last name: "V Kohli", "KL Rahul", "MS Dhoni"
   if (parts.length >= 2) {
-    const initial = parts[0].replace(/\./g, "");
-    const last    = parts[parts.length - 1];
+    const initials = parts.slice(0, -1).map(s => s.replace(/\./g, ""));
     const init = ourPlayers.find(p => {
-      const n = p.name.toLowerCase().split(" ");
-      return n[0].startsWith(initial) && n[n.length - 1] === last;
+      const n = p.name.toLowerCase().split(/\s+/);
+      if (n[n.length - 1] !== apiLast) return false;
+      // Every supplied initial must match the start of the corresponding word
+      return initials.every((ini, i) => i < n.length - 1 && n[i].startsWith(ini));
     });
     if (init) return init;
   }
+
+  // 4. API has full first name, our list has initial (inverse of above)
+  // e.g. API: "Jasprit Bumrah", ours: "J Bumrah" — unlikely but handle it
+  if (parts.length >= 2) {
+    const apiFirst = parts[0];
+    const inv = ourPlayers.find(p => {
+      const n = p.name.toLowerCase().split(/\s+/);
+      if (n[n.length - 1] !== apiLast) return false;
+      return apiFirst.startsWith(n[0].replace(/\./g, ""));
+    });
+    if (inv) return inv;
+  }
+
+  // 5. Partial last name (e.g. "de Villiers" vs "De Villiers") — case insensitive
+  const lastCI = ourPlayers.filter(p => p.name.toLowerCase().endsWith(apiLast));
+  if (lastCI.length === 1) return lastCI[0];
 
   return null;
 }
