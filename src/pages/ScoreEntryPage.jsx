@@ -391,6 +391,9 @@ export function ScoreEntryPage({ leagueCode }) {
     setPollError("");
     try {
       const sc = await fetchScorecard(mid);
+      // Temporary debug — open browser DevTools Console to see the raw response
+      console.log("[ScoreEntry] raw scorecard keys:", Object.keys(sc || {}));
+      console.log("[ScoreEntry] scorecard sample:", JSON.stringify(sc)?.slice(0, 500));
       const apiStats = parseScorecardToStats(sc);
       const updatedStats = { ...statsRef.current };
       let matched = 0;
