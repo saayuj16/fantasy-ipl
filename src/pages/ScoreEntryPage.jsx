@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { auth, db } from "../firebase";
 import { ref, onValue, get, update } from "firebase/database";
 import { calcPlayerPoints } from "../services/scoring";
-import { LiveScorePoller, matchPlayerName } from "../services/liveScores";
+import { LiveScorePoller, matchPlayerName, fetchScorecard, parseScorecardToStats } from "../services/liveScores";
 import { IPL_2026_MATCHES, gameRoundToFantasyWeek } from "../services/iplSchedule";
 
 const DEFAULT_RULES = {
@@ -87,6 +87,7 @@ export function ScoreEntryPage({ leagueCode }) {
   const [apiKeyInput,  setApiKeyInput]  = useState("");
   const [liveMatches,  setLiveMatches]  = useState([]);
   const [selectedMatch,setSelectedMatch]= useState("");
+  const [manualMatchId,setManualMatchId]= useState(""); // fallback: paste Cricbuzz match ID
   const [polling,      setPolling]      = useState(false);
   const [lastPoll,     setLastPoll]     = useState(null);
   const [pollError,    setPollError]    = useState("");
@@ -381,6 +382,37 @@ export function ScoreEntryPage({ leagueCode }) {
     setApiStatus("");
   };
 
+  // One-time fetch for completed (or live) matches — no polling needed
+  const fetchOnce = useCallback(async () => {
+    const mid = selectedMatch || manualMatchId.trim();
+    if (!mid) { setStatus("Select a match or enter a Cricbuzz match ID first."); return; }
+    setApiStatus("pulling");
+    setPollError("");
+    try {
+      const sc = await fetchScorecard(mid);
+      const apiStats = parseScorecardToStats(sc);
+      const updatedStats = { ...statsRef.current };
+      let matched = 0;
+      for (const [apiName, stat] of Object.entries(apiStats)) {
+        const player = matchPlayerName(apiName, allPlayers);
+        if (!player) continue;
+        matched++;
+        updatedStats[String(player.id)] = {
+          bat:  { runs: stat.bat.runs, balls: stat.bat.balls, fours: stat.bat.fours, sixes: stat.bat.sixes, out: stat.bat.out },
+          bowl: { overs: stat.bowl.overs, runs: stat.bowl.runs, wkts: stat.bowl.wkts, maidens: stat.bowl.maidens, dots: stat.bowl.dots },
+          fld:  { catches: stat.fld.catches, stumpings: stat.fld.stumpings, runoutDirect: stat.fld.runoutDirect, runoutAssist: stat.fld.runoutAssist },
+        };
+      }
+      setStats(updatedStats);
+      setApiStatus("live");
+      setLastPoll(new Date());
+      setStatus(`✓ Fetched: ${matched} players matched from scorecard.`);
+    } catch (e) {
+      setApiStatus("error");
+      setPollError(e?.message || "API error");
+    }
+  }, [selectedMatch, manualMatchId, allPlayers]);
+
   useEffect(() => () => pollerRef.current?.stop(), []);
 
   // Fetch match list on mount if key is set
@@ -530,36 +562,79 @@ export function ScoreEntryPage({ leagueCode }) {
           ) : (
             /* Match selector + controls */
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {/* Match selector */}
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                 <select
                   value={selectedMatch}
-                  onChange={e => setSelectedMatch(e.target.value)}
+                  onChange={e => { setSelectedMatch(e.target.value); setManualMatchId(""); }}
                   style={{ flex: 1, minWidth: 200 }}
                 >
-                  <option value="">— Select live IPL match —</option>
-                  {liveMatches.map(m => (
-                    <option key={m.matchId} value={m.matchId}>
-                      {m.team1?.teamSName} vs {m.team2?.teamSName}
-                      {m.status ? ` · ${m.status}` : ""}
-                    </option>
-                  ))}
+                  <option value="">— Select IPL match (live or recent) —</option>
+                  {liveMatches.filter(m => m.matchState === "live").length > 0 && (
+                    <optgroup label="🔴 Live">
+                      {liveMatches.filter(m => m.matchState === "live").map(m => (
+                        <option key={m.matchId} value={m.matchId}>
+                          {m.team1?.teamSName} vs {m.team2?.teamSName}
+                          {m.status ? ` · ${m.status}` : ""}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {liveMatches.filter(m => m.matchState === "recent").length > 0 && (
+                    <optgroup label="✓ Recently Completed">
+                      {liveMatches.filter(m => m.matchState === "recent").map(m => (
+                        <option key={m.matchId} value={m.matchId}>
+                          {m.team1?.teamSName} vs {m.team2?.teamSName}
+                          {m.status ? ` · ${m.status}` : ""}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {liveMatches.length === 0 && (
+                    <option disabled value="">Loading matches…</option>
+                  )}
                 </select>
 
+                {/* Fetch once — works for completed and live matches */}
+                <button
+                  className="primary"
+                  onClick={fetchOnce}
+                  disabled={!selectedMatch && !manualMatchId.trim()}
+                  type="button"
+                >
+                  ⬇ Fetch Scorecard
+                </button>
+
+                {/* Continuous poll — only useful for currently live matches */}
                 {!polling ? (
-                  <button className="primary" onClick={startPolling} disabled={!selectedMatch} type="button">
-                    ▶ Start Live Pull
+                  <button
+                    className="secondary"
+                    onClick={startPolling}
+                    disabled={!selectedMatch}
+                    type="button"
+                    title="Poll every 30s — use during live matches only"
+                  >
+                    ▶ Live Poll
                   </button>
                 ) : (
                   <button className="danger" onClick={stopPolling} type="button">
                     ■ Stop
                   </button>
                 )}
+              </div>
 
-                {liveMatches.length === 0 && (
-                  <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                    No live IPL matches found
-                  </span>
-                )}
+              {/* Fallback: paste Cricbuzz match ID for older matches not in the dropdown */}
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input
+                  className="search-box"
+                  value={manualMatchId}
+                  onChange={e => { setManualMatchId(e.target.value); setSelectedMatch(""); }}
+                  placeholder="Or paste Cricbuzz match ID for older matches…"
+                  style={{ flex: 1, minWidth: 200 }}
+                />
+                <span style={{ fontSize: 11, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                  (from cricbuzz.com URL)
+                </span>
               </div>
 
               {pollError && (
@@ -572,8 +647,7 @@ export function ScoreEntryPage({ leagueCode }) {
               )}
 
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
-                ✓ API key set · Polls every 30s · Stats auto-write to Firebase as they arrive
-                · All league members see updates in real-time
+                ✓ API key set · "Fetch Scorecard" works for any completed match · "Live Poll" updates every 30s during active matches
               </div>
             </div>
           )}

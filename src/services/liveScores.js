@@ -3,16 +3,21 @@
 // Falls back gracefully if API is unavailable.
 
 // ── Config (set your key in .env as REACT_APP_CRICKET_API_KEY) ──
-const API_KEY  = process.env.REACT_APP_CRICKET_API_KEY || "";
+// Browser-stored keys are written to window.__CRICKET_API_KEY__ at runtime.
 const BASE_URL = "https://cricbuzz-cricket.p.rapidapi.com";
 const POLL_MS  = 30_000; // poll every 30s during live matches
 
 // ── Fetch helpers ───────────────────────────────────────────────
+function getApiKey() {
+  return process.env.REACT_APP_CRICKET_API_KEY || (typeof window !== "undefined" && window.__CRICKET_API_KEY__) || "";
+}
+
 async function apiFetch(path) {
-  if (!API_KEY) throw new Error("No API key set (REACT_APP_CRICKET_API_KEY)");
+  const key = getApiKey();
+  if (!key) throw new Error("No API key set (REACT_APP_CRICKET_API_KEY)");
   const res = await fetch(`${BASE_URL}${path}`, {
     headers: {
-      "x-rapidapi-key":  API_KEY,
+      "x-rapidapi-key":  key,
       "x-rapidapi-host": "cricbuzz-cricket.p.rapidapi.com",
     },
   });
@@ -20,22 +25,33 @@ async function apiFetch(path) {
   return res.json();
 }
 
-// ── Get live + recent IPL matches ──────────────────────────────
-export async function fetchLiveMatches() {
-  const data = await apiFetch("/matches/v1/live");
-  const all  = data?.typeMatches || [];
-  const ipl  = [];
+// ── Helper: extract IPL matches from a typeMatches response ───
+function extractIplMatches(data, matchState) {
+  const all = data?.typeMatches || [];
+  const ipl = [];
   for (const type of all) {
     for (const series of type.seriesMatches || []) {
       const info = series?.seriesAdWrapper?.seriesName || "";
       if (info.toLowerCase().includes("ipl") || info.toLowerCase().includes("indian premier")) {
         for (const m of series.seriesAdWrapper?.matches || []) {
-          ipl.push(m.matchInfo);
+          ipl.push({ ...m.matchInfo, matchState });
         }
       }
     }
   }
   return ipl;
+}
+
+// ── Get live IPL matches ───────────────────────────────────────
+export async function fetchLiveMatches() {
+  const data = await apiFetch("/matches/v1/live");
+  return extractIplMatches(data, "live");
+}
+
+// ── Get recently completed IPL matches ────────────────────────
+export async function fetchRecentMatches() {
+  const data = await apiFetch("/matches/v1/recent");
+  return extractIplMatches(data, "recent");
 }
 
 // ── Get scorecard for a match ──────────────────────────────────
@@ -177,9 +193,14 @@ export class LiveScorePoller {
 
   async _poll() {
     try {
-      // Always refresh match list
-      const matches = await fetchLiveMatches();
-      if (this.onMatchList) this.onMatchList(matches);
+      // Always refresh match list — combine live + recently completed
+      const [liveFetch, recentFetch] = await Promise.allSettled([
+        fetchLiveMatches(),
+        fetchRecentMatches(),
+      ]);
+      const live   = liveFetch.status   === "fulfilled" ? liveFetch.value   : [];
+      const recent = recentFetch.status === "fulfilled" ? recentFetch.value : [];
+      if (this.onMatchList) this.onMatchList([...live, ...recent]);
 
       if (!this._matchId) return;
       const sc = await fetchScorecard(this._matchId);
