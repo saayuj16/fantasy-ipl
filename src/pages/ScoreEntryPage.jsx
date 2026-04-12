@@ -117,23 +117,47 @@ export function ScoreEntryPage({ leagueCode }) {
     [iplMatchNum]
   );
 
-  // Load existing stats — in match mode load both game-week buckets for the two teams
+  // Load existing stats — in match mode, load each player only from their
+  // correct target week.  For same-week matches this is a simple single load.
+  // For cross-week matches (e.g. RR homeGame=4 / RCB awayGame=3) we must NOT
+  // merge both week-buckets blindly: that would pull a player's Week 3 stats
+  // into the editor for a Week 4 match, and the debounced save would then write
+  // those Week 3 values into Week 4 — duplicating the score across both weeks.
   useEffect(() => {
     if (!leagueCode) return;
     const code = leagueCode.toUpperCase();
     if (iplFixture) {
-      const weeks = [...new Set([gameRoundToFantasyWeek(iplFixture.homeGame), gameRoundToFantasyWeek(iplFixture.awayGame)])];
+      const homeWeek = gameRoundToFantasyWeek(iplFixture.homeGame);
+      const awayWeek = gameRoundToFantasyWeek(iplFixture.awayGame);
+      const weeks = [...new Set([homeWeek, awayWeek])];
       Promise.all(weeks.map(w => get(ref(db, `leagues/${code}/season/stats/${w}`)))).then(snaps => {
-        const merged = {};
-        snaps.forEach(snap => { if (snap.exists()) Object.assign(merged, snap.val()); });
-        setStats(merged);
+        const byWeek = {};
+        weeks.forEach((w, i) => { byWeek[w] = snaps[i].val() || {}; });
+
+        if (homeWeek === awayWeek) {
+          // Same-week match — no cross-contamination risk, use the full bucket
+          setStats(byWeek[homeWeek]);
+        } else {
+          // Cross-week match: include each player only from their correct week
+          const merged = {};
+          const pm = room?.players || {};
+          Object.values(pm).forEach(p => {
+            const pid = String(p.id);
+            if (p.team === iplFixture.home && byWeek[homeWeek][pid]) {
+              merged[pid] = byWeek[homeWeek][pid];
+            } else if (p.team === iplFixture.away && byWeek[awayWeek][pid]) {
+              merged[pid] = byWeek[awayWeek][pid];
+            }
+          });
+          setStats(merged);
+        }
       });
     } else {
       get(ref(db, `leagues/${code}/season/stats/${week}`)).then(snap => {
         setStats(snap.exists() ? snap.val() : {});
       });
     }
-  }, [leagueCode, week, iplFixture]);
+  }, [leagueCode, week, iplFixture, room]);
 
   const allPlayers = useMemo(() => {
     if (!room) return [];
