@@ -608,6 +608,7 @@ export function ScoreEntryPage({ leagueCode }) {
     if (!leagueCode) return;
     const code = leagueCode.toUpperCase();
     setSyncProgress({ done: 0, total: 0, msg: "Discovering match IDs from Cricbuzz API…" });
+    setBulkResults([]);
 
     try {
       // Load latest saved IDs from Firebase (onValue may lag, so re-fetch)
@@ -616,16 +617,16 @@ export function ScoreEntryPage({ leagueCode }) {
 
       // Fetch API match list and merge new IDs into the map
       const apiMatches = await fetchAllIplMatches();
-      const usedFixtureIndices = new Set();
+      const apiMappedIndices = new Set();
       for (const m of apiMatches) {
         if (!m.matchId) continue;
         const t1 = m.team1?.teamSName || "", t2 = m.team2?.teamSName || "";
         const fixtureIdx = IPL_2026_MATCHES.findIndex((f, idx) =>
-          !usedFixtureIndices.has(idx) &&
+          !apiMappedIndices.has(idx) &&
           ((f.home === t1 && f.away === t2) || (f.home === t2 && f.away === t1))
         );
         if (fixtureIdx >= 0) {
-          usedFixtureIndices.add(fixtureIdx);
+          apiMappedIndices.add(fixtureIdx);
           idMap[String(IPL_2026_MATCHES[fixtureIdx].match)] = String(m.matchId);
         }
       }
@@ -633,7 +634,7 @@ export function ScoreEntryPage({ leagueCode }) {
       // Persist the enriched ID map back to Firebase
       await update(ref(db), { [`leagues/${code}/config/matchIds`]: idMap });
 
-      // Walk all fixtures whose scheduled date has passed
+      // Walk all fixtures whose scheduled time has passed
       const now = Date.now();
       const completed = IPL_2026_MATCHES.filter(f => f.time < now);
       const withId    = completed.filter(f => idMap[String(f.match)]);
@@ -641,33 +642,41 @@ export function ScoreEntryPage({ leagueCode }) {
 
       if (!withId.length) {
         setSyncProgress({ done: 0, total: 0,
-          msg: `⚠ No Cricbuzz IDs found for any of the ${completed.length} completed fixtures. Enter them below to start syncing.` });
+          msg: `⚠ No Cricbuzz IDs found for any of the ${completed.length} completed fixtures. Paste IDs in the panel below.` });
         return;
       }
 
-      setSyncProgress({ done: 0, total: withId.length,
-        msg: `Syncing ${withId.length} fixtures${missing.length ? ` (${missing.length} missing IDs — enter below)` : ""}…` });
+      setSyncProgress({ done: 0, total: withId.length, msg: `Syncing ${withId.length} fixtures…` });
 
       let synced = 0, errors = 0;
+      const results = [];
+
       for (let i = 0; i < withId.length; i++) {
         const fixture = withId[i];
+        const cricbuzzId = idMap[String(fixture.match)];
         setSyncProgress({ done: i, total: withId.length,
           msg: `[${i + 1}/${withId.length}] M${fixture.match}: ${fixture.home} vs ${fixture.away}` });
         try {
-          await syncOneFixture(fixture, idMap[String(fixture.match)]);
+          await syncOneFixture(fixture, cricbuzzId);
           synced++;
+          results.push({ id: cricbuzzId, status: "ok",
+            msg: `M${fixture.match}: ${fixture.home} vs ${fixture.away}` });
         } catch (e) {
           errors++;
-          console.warn(`Sync error M${fixture.match}:`, e.message);
+          results.push({ id: cricbuzzId, status: "error",
+            msg: `M${fixture.match} (${fixture.home} vs ${fixture.away}): ${e.message}` });
         }
         await new Promise(r => setTimeout(r, 700));
       }
 
-      const missingNote = missing.length
-        ? ` · ${missing.length} fixture${missing.length > 1 ? "s" : ""} still missing IDs — enter below.`
-        : "";
+      if (missing.length) {
+        results.push({ id: "—", status: "skip",
+          msg: `${missing.length} fixture${missing.length > 1 ? "s" : ""} have no ID yet: ${missing.map(f => `M${f.match}`).join(", ")} — paste below` });
+      }
+
+      setBulkResults(results);
       setSyncProgress({ done: withId.length, total: withId.length,
-        msg: `✓ Sync complete — ${synced} synced${errors ? `, ${errors} errors` : ""}${missingNote}` });
+        msg: `✓ Sync complete — ${synced} synced${errors ? `, ${errors} errors (see log below)` : ""}${missing.length ? ` · ${missing.length} missing IDs` : ""}` });
       setLastPoll(new Date());
     } catch (e) {
       setSyncProgress(p => ({ ...(p || {}), msg: `✗ Sync failed: ${e.message}` }));
@@ -744,6 +753,21 @@ export function ScoreEntryPage({ leagueCode }) {
       }}>
         {syncProgress.total > 0 && `${syncProgress.done}/${syncProgress.total} · `}{syncProgress.msg}
       </div>
+      {bulkResults.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 6,
+          maxHeight: 180, overflowY: "auto", fontSize: 11,
+          background: "var(--bg2)", borderRadius: "var(--radius-sm)",
+          padding: "6px 10px", border: "1px solid var(--border)" }}>
+          {bulkResults.map((r, i) => (
+            <div key={i} style={{ display: "flex", gap: 8 }}>
+              <span style={{ color: "var(--text-muted)", minWidth: 54, fontFamily: "monospace", flexShrink: 0 }}>{r.id}</span>
+              <span style={{ color: r.status === "ok" ? "var(--green)" : r.status === "error" ? "var(--red)" : "var(--gold)" }}>
+                {r.status === "ok" ? "✓" : r.status === "error" ? "✗" : "–"} {r.msg}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   ) : null;
 
