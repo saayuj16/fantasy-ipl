@@ -387,6 +387,12 @@ export function ScoreEntryPage({ leagueCode }) {
   const fetchOnce = useCallback(async () => {
     const mid = selectedMatch || manualMatchId.trim();
     if (!mid) { setStatus("Select a match or enter a Cricbuzz match ID first."); return; }
+    // Fixture is required: without it, auto-save would write all players to the
+    // currently selected manual week instead of each team's correct week.
+    if (!iplMatchNum) {
+      setStatus("⚠ Select the IPL Match number (top-left dropdown) first — required to route each team's stats to the correct fantasy week.");
+      return;
+    }
     setApiStatus("pulling");
     setPollError("");
     try {
@@ -422,7 +428,7 @@ export function ScoreEntryPage({ leagueCode }) {
       setApiStatus("error");
       setPollError(e?.message || "API error");
     }
-  }, [selectedMatch, manualMatchId, allPlayers]);
+  }, [selectedMatch, manualMatchId, allPlayers, iplMatchNum]);
 
   // ── Full-season sync ───────────────────────────────────────────
   // Directly fetches live + recent IPL matches from Cricbuzz (no series
@@ -522,6 +528,20 @@ export function ScoreEntryPage({ leagueCode }) {
     return () => poller.stop();
   }, [apiKey, isHost]); // eslint-disable-line
 
+  // Auto-detect IPL fixture when a Cricbuzz match is selected from the dropdown.
+  // Only fires when iplMatchNum is currently empty to avoid overriding manual selections.
+  useEffect(() => {
+    if (!selectedMatch || !liveMatches.length || iplMatchNum) return;
+    const m = liveMatches.find(lm => String(lm.matchId) === String(selectedMatch));
+    if (!m) return;
+    const t1 = m.team1?.teamSName || "";
+    const t2 = m.team2?.teamSName || "";
+    const fixture = IPL_2026_MATCHES.find(f =>
+      (f.home === t1 && f.away === t2) || (f.home === t2 && f.away === t1)
+    );
+    if (fixture) setIplMatchNum(String(fixture.match));
+  }, [selectedMatch, liveMatches]); // eslint-disable-line
+
   const computePoints = (pid) => {
     const stat = stats[String(pid)];
     if (!stat) return null;
@@ -590,17 +610,24 @@ export function ScoreEntryPage({ leagueCode }) {
                   </select>
                 </div>
               )}
-              {iplFixture && (
-                <div style={{ fontSize: 12, color: "var(--text-dim)", padding: "4px 10px", background: "rgba(245,166,35,0.08)", border: "1px solid rgba(245,166,35,0.2)", borderRadius: "var(--radius-sm)" }}>
-                  {iplFixture.home} players → <strong style={{ color: "var(--gold)" }}>Week {gameRoundToFantasyWeek(iplFixture.homeGame)}</strong>
-                  {gameRoundToFantasyWeek(iplFixture.homeGame) !== gameRoundToFantasyWeek(iplFixture.awayGame) && (
-                    <> · {iplFixture.away} players → <strong style={{ color: "var(--gold)" }}>Week {gameRoundToFantasyWeek(iplFixture.awayGame)}</strong></>
-                  )}
-                  {gameRoundToFantasyWeek(iplFixture.homeGame) === gameRoundToFantasyWeek(iplFixture.awayGame) && (
-                    <> · {iplFixture.away} players → <strong style={{ color: "var(--gold)" }}>Week {gameRoundToFantasyWeek(iplFixture.awayGame)}</strong></>
-                  )}
-                </div>
-              )}
+              {iplFixture && (() => {
+                const hw = gameRoundToFantasyWeek(iplFixture.homeGame);
+                const aw = gameRoundToFantasyWeek(iplFixture.awayGame);
+                const isCrossWeek = hw !== aw;
+                return (
+                  <div style={{
+                    fontSize: 12, padding: "4px 10px", borderRadius: "var(--radius-sm)",
+                    background: isCrossWeek ? "rgba(245,166,35,0.12)" : "rgba(245,166,35,0.08)",
+                    border: isCrossWeek ? "1px solid rgba(245,166,35,0.4)" : "1px solid rgba(245,166,35,0.2)",
+                    color: "var(--text-dim)",
+                  }}>
+                    {isCrossWeek && <span style={{ fontWeight: 700, color: "var(--gold)", marginRight: 6 }}>Cross-week match:</span>}
+                    <span>{iplFixture.home} → <strong style={{ color: "var(--gold)" }}>Wk {hw}</strong></span>
+                    <span style={{ margin: "0 6px", opacity: 0.4 }}>·</span>
+                    <span>{iplFixture.away} → <strong style={{ color: "var(--gold)" }}>Wk {aw}</strong></span>
+                  </div>
+                );
+              })()}
             </div>
             <button className="primary" onClick={saveAllScores} disabled={saving}>
               {saving ? "Saving…" : "Save Now"}
@@ -694,7 +721,8 @@ export function ScoreEntryPage({ leagueCode }) {
                 <button
                   className="primary"
                   onClick={fetchOnce}
-                  disabled={!selectedMatch && !manualMatchId.trim()}
+                  disabled={(!selectedMatch && !manualMatchId.trim()) || !iplMatchNum}
+                  title={!iplMatchNum ? "Select an IPL Match (top of page) first" : ""}
                   type="button"
                 >
                   ⬇ Fetch Scorecard
@@ -732,6 +760,17 @@ export function ScoreEntryPage({ leagueCode }) {
                 </span>
               </div>
 
+              {/* Warn when a Cricbuzz match is selected but IPL fixture is not yet linked */}
+              {(selectedMatch || manualMatchId.trim()) && !iplMatchNum && (
+                <div style={{ fontSize: 12, color: "var(--gold)", padding: "8px 12px",
+                  background: "rgba(245,166,35,0.08)", borderRadius: "var(--radius-sm)",
+                  border: "1px solid rgba(245,166,35,0.2)" }}>
+                  ⚠ Select the <strong>IPL Match</strong> in the top-left dropdown first.
+                  This tells the system which fantasy week each team's stats belong to
+                  (important for cross-week matches where the two teams play in different weeks).
+                </div>
+              )}
+
               {pollError && (
                 <div style={{ fontSize: 12, color: "var(--red)", padding: "8px 12px",
                   background: "rgba(248,113,113,0.08)", borderRadius: "var(--radius-sm)",
@@ -742,7 +781,7 @@ export function ScoreEntryPage({ leagueCode }) {
               )}
 
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
-                ✓ API key set · "Fetch Scorecard" works for any completed match · "Live Poll" updates every 30s during active matches
+                ✓ API key set · Select IPL Match above first, then "Fetch Scorecard" · "Live Poll" updates every 30s during active matches
               </div>
             </div>
           )}
@@ -840,6 +879,16 @@ export function ScoreEntryPage({ leagueCode }) {
           );
           const fromApi = polling && hasData;
 
+          // For cross-week matches, show which week this player saves to
+          const playerIplTeam = PLAYER_IPL_TEAM[String(player.id)] || "";
+          const playerWeek = iplFixture
+            ? (playerIplTeam === iplFixture.home
+                ? gameRoundToFantasyWeek(iplFixture.homeGame)
+                : gameRoundToFantasyWeek(iplFixture.awayGame))
+            : week;
+          const isCrossWeekMatch = iplFixture &&
+            gameRoundToFantasyWeek(iplFixture.homeGame) !== gameRoundToFantasyWeek(iplFixture.awayGame);
+
           return (
             <div key={player.id} style={{
               display: "grid",
@@ -853,6 +902,12 @@ export function ScoreEntryPage({ leagueCode }) {
                 <div style={{ fontSize: 12, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {player.name}
                   {fromApi && <span style={{ marginLeft: 5, fontSize: 8, color: "var(--green)", fontWeight: 700 }}>LIVE</span>}
+                  {isCrossWeekMatch && (
+                    <span style={{ marginLeft: 5, fontSize: 8, color: "var(--gold)", fontWeight: 700,
+                      background: "rgba(245,166,35,0.12)", padding: "1px 4px", borderRadius: 3 }}>
+                      W{playerWeek}
+                    </span>
+                  )}
                 </div>
                 <span className={`role-chip role-${player.role}`}>{player.role}</span>
               </div>
