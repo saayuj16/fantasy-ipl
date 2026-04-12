@@ -7,6 +7,13 @@ import { ref, onValue, get, update } from "firebase/database";
 import { calcPlayerPoints } from "../services/scoring";
 import { LiveScorePoller, matchPlayerName, fetchScorecard, parseScorecardToStats } from "../services/liveScores";
 import { IPL_2026_MATCHES, gameRoundToFantasyWeek } from "../services/iplSchedule";
+import { players as ALL_PLAYERS } from "../players";
+
+// Static lookup: player id (string) → IPL team abbreviation e.g. "RCB"
+// Built from players.js which is the authoritative source — never rely on
+// room.players.team from Firebase, which may be missing or stale.
+const PLAYER_IPL_TEAM = {};
+ALL_PLAYERS.forEach(p => { PLAYER_IPL_TEAM[String(p.id)] = p.team || ""; });
 
 const DEFAULT_RULES = {
   batting: {
@@ -141,12 +148,11 @@ export function ScoreEntryPage({ leagueCode }) {
         } else {
           // Cross-week match: include each player only from their correct week
           const merged = {};
-          const pm = room?.players || {};
-          Object.values(pm).forEach(p => {
-            const pid = String(p.id);
-            if (p.team === iplFixture.home && byWeek[homeWeek][pid]) {
+          // Iterate over all known player IDs and pick from the correct week
+          Object.entries(PLAYER_IPL_TEAM).forEach(([pid, team]) => {
+            if (team === iplFixture.home && byWeek[homeWeek][pid]) {
               merged[pid] = byWeek[homeWeek][pid];
-            } else if (p.team === iplFixture.away && byWeek[awayWeek][pid]) {
+            } else if (team === iplFixture.away && byWeek[awayWeek][pid]) {
               merged[pid] = byWeek[awayWeek][pid];
             }
           });
@@ -158,7 +164,7 @@ export function ScoreEntryPage({ leagueCode }) {
         setStats(snap.exists() ? snap.val() : {});
       });
     }
-  }, [leagueCode, week, iplFixture, room]);
+  }, [leagueCode, week, iplFixture]);
 
   const allPlayers = useMemo(() => {
     if (!room) return [];
@@ -171,9 +177,14 @@ export function ScoreEntryPage({ leagueCode }) {
 
   const filtered = useMemo(() => {
     let list = allPlayers;
-    // In match mode, only show players from the two IPL teams in the match
+    // In match mode, only show players from the two IPL teams in the match.
+    // Use PLAYER_IPL_TEAM (from players.js) — don't rely on p.team from Firebase
+    // which may be absent in older rooms.
     if (iplFixture) {
-      list = list.filter(p => p.team === iplFixture.home || p.team === iplFixture.away);
+      list = list.filter(p => {
+        const t = PLAYER_IPL_TEAM[String(p.id)] || "";
+        return t === iplFixture.home || t === iplFixture.away;
+      });
     }
     if (!search.trim()) return list;
     const q = search.toLowerCase();
@@ -199,22 +210,16 @@ export function ScoreEntryPage({ leagueCode }) {
     if (!leagueCode) return;
     const code = leagueCode.toUpperCase();
 
-    // Build a player-id → IPL team map from the roster
-    const playerIplTeam = {};
-    if (room) {
-      const pm = room.players || {};
-      Object.values(pm).forEach(p => { if (p?.id) playerIplTeam[String(p.id)] = p.team || ""; });
-    }
-
     // Determine which fantasy week each player's stats belong to.
     // In match mode: home-team players → homeGame, away-team players → awayGame.
     // In manual week mode: everyone → selected week.
+    // Use PLAYER_IPL_TEAM (players.js) — authoritative, never stale.
     const getTargetWeek = (pid) => {
       if (!iplFixture) return week;
-      const iplTeam = playerIplTeam[String(pid)] || "";
+      const iplTeam = PLAYER_IPL_TEAM[String(pid)] || "";
       if (iplTeam === iplFixture.home) return gameRoundToFantasyWeek(iplFixture.homeGame);
       if (iplTeam === iplFixture.away) return gameRoundToFantasyWeek(iplFixture.awayGame);
-      return week; // fallback
+      return week; // fallback (shouldn't reach here in match mode)
     };
 
     // Group stats and points by target week
@@ -222,13 +227,8 @@ export function ScoreEntryPage({ leagueCode }) {
     const pointsByWeek = {};
     for (const [pid, stat] of Object.entries(currentStats)) {
       // In match mode, only process players from the two fixture IPL teams.
-      // Loading a cross-week match (e.g. homeGame=4 / awayGame=3) pulls stats
-      // from both fantasy-week buckets, which includes other teams' players.
-      // Without this guard those players fall through to the `week` fallback
-      // (current league week) and their old-week stats get written into the
-      // wrong fantasy week, silently corrupting scores.
       if (iplFixture) {
-        const iplTeam = playerIplTeam[String(pid)] || "";
+        const iplTeam = PLAYER_IPL_TEAM[String(pid)] || "";
         if (iplTeam !== iplFixture.home && iplTeam !== iplFixture.away) continue;
       }
       const normalized = {
