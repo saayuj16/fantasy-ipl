@@ -31,10 +31,13 @@ function extractIplMatches(data, matchState) {
   const ipl = [];
   for (const type of all) {
     for (const series of type.seriesMatches || []) {
-      const info = series?.seriesAdWrapper?.seriesName || "";
+      const wrapper = series?.seriesAdWrapper;
+      const info = wrapper?.seriesName || "";
       if (info.toLowerCase().includes("ipl") || info.toLowerCase().includes("indian premier")) {
-        for (const m of series.seriesAdWrapper?.matches || []) {
-          ipl.push({ ...m.matchInfo, matchState });
+        // Pull seriesId from wrapper (more reliable than matchInfo.seriesId)
+        const seriesId = wrapper?.seriesId;
+        for (const m of wrapper?.matches || []) {
+          ipl.push({ ...m.matchInfo, seriesId: seriesId ?? m.matchInfo?.seriesId, matchState });
         }
       }
     }
@@ -55,9 +58,24 @@ export async function fetchRecentMatches() {
 }
 
 // ── Get all matches in a series (for full-season sync) ────────
-// seriesId comes from matchInfo.seriesId on any live/recent match.
+// Tries several Cricbuzz API endpoint patterns — different RapidAPI
+// plan versions expose different paths.  Returns raw API data.
 export async function fetchSeriesMatches(seriesId) {
-  return apiFetch(`/series/v1/${seriesId}/matches`);
+  const paths = [
+    `/series/v1/${seriesId}/matches`,   // some plan versions
+    `/series/v1/${seriesId}`,            // most common
+    `/schedule/v1/series?seriesId=${seriesId}`,
+  ];
+  let lastErr;
+  for (const path of paths) {
+    try {
+      return await apiFetch(path);
+    } catch (e) {
+      lastErr = e;
+      if (!e.message.includes("404")) throw e; // non-404 = real error, stop trying
+    }
+  }
+  throw lastErr;
 }
 export async function fetchScorecard(matchId) {
   return apiFetch(`/mcenter/v1/${matchId}/scard`);

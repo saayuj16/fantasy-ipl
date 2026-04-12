@@ -415,44 +415,70 @@ export function ScoreEntryPage({ leagueCode }) {
   }, [selectedMatch, manualMatchId, allPlayers]);
 
   // ── Full-season sync ───────────────────────────────────────────
-  // 1. Extracts the IPL series ID from the already-loaded match list.
-  // 2. Fetches all series matches from Cricbuzz.
-  // 3. For each completed match, fetches its scorecard and writes stats
+  // 1. Tries the Cricbuzz series endpoint to get all season match IDs.
+  //    Falls back to the already-loaded recent/live match list if the
+  //    series endpoint isn't available on this API plan.
+  // 2. For each completed match, fetches its scorecard and writes stats
   //    to the correct fantasy week(s) via pushAllScores.
   const syncFullSeason = useCallback(async () => {
     if (!leagueCode) return;
-    setSyncProgress({ done: 0, total: 0, msg: "Finding IPL series ID…" });
+    setSyncProgress({ done: 0, total: 0, msg: "Discovering completed IPL matches…" });
+
+    let completed = [];
 
     try {
-      // Get series ID from the already-fetched match list
+      // Try the series endpoint first — gives us the full season history
       const anyMatch = liveMatches[0];
       const seriesId = anyMatch?.seriesId;
-      if (!seriesId) {
-        setSyncProgress({ done: 0, total: 0, msg: "⚠ Series ID not found. Make sure the API key is set and the match list has loaded (scroll down to Live Score API)." });
-        return;
-      }
+      if (seriesId) {
+        setSyncProgress({ done: 0, total: 0, msg: `Fetching all IPL matches for series ${seriesId}…` });
+        try {
+          const seriesData = await fetchSeriesMatches(seriesId);
 
-      setSyncProgress({ done: 0, total: 0, msg: `Fetching all IPL matches for series ${seriesId}…` });
-      const seriesData = await fetchSeriesMatches(seriesId);
+          // Parse — Cricbuzz returns several possible shapes:
+          //  • matchDetails[].matchDetailsMap.match[].matchInfo  (series page)
+          //  • typeMatches[].seriesMatches[].seriesAdWrapper.matches[].matchInfo  (schedule page)
+          const allInfos = [];
+          for (const detail of seriesData?.matchDetails || []) {
+            for (const m of detail?.matchDetailsMap?.match || []) {
+              if (m.matchInfo) allInfos.push(m.matchInfo);
+            }
+          }
+          // Try schedule-style response
+          for (const type of seriesData?.typeMatches || []) {
+            for (const series of type.seriesMatches || []) {
+              for (const m of series?.seriesAdWrapper?.matches || []) {
+                if (m.matchInfo) allInfos.push(m.matchInfo);
+              }
+            }
+          }
 
-      // Parse matches — Cricbuzz returns matchDetails[].matchDetailsMap.match[]
-      const allMatchInfos = [];
-      for (const detail of seriesData?.matchDetails || []) {
-        for (const m of detail?.matchDetailsMap?.match || []) {
-          if (m.matchInfo) allMatchInfos.push(m.matchInfo);
+          completed = allInfos.filter(m => {
+            const state  = (m.state  || "").toLowerCase();
+            const status = (m.status || "").toLowerCase();
+            return state === "complete" || status.includes("won") || status.includes("tied") || status.includes("no result");
+          });
+        } catch (seriesErr) {
+          console.warn("Series endpoint unavailable:", seriesErr.message);
         }
       }
-      if (!allMatchInfos.length) {
-        setSyncProgress({ done: 0, total: 0, msg: "⚠ No matches found in series data. The API response format may have changed." });
-        return;
+
+      // Fall back to the already-loaded match list (live + recent)
+      if (!completed.length) {
+        setSyncProgress({ done: 0, total: 0, msg: "Series endpoint unavailable — syncing from recently completed matches only…" });
+        completed = liveMatches.filter(m => {
+          const state  = (m.state  || "").toLowerCase();
+          const status = (m.status || "").toLowerCase();
+          return m.matchState === "recent" ||
+                 state === "complete" ||
+                 status.includes("won") || status.includes("tied");
+        });
       }
 
-      // Keep only completed matches (state "Complete" or status has "won"/"tied")
-      const completed = allMatchInfos.filter(m => {
-        const state  = (m.state  || "").toLowerCase();
-        const status = (m.status || "").toLowerCase();
-        return state === "complete" || status.includes("won") || status.includes("tied") || status.includes("no result");
-      });
+      if (!completed.length) {
+        setSyncProgress({ done: 0, total: 0, msg: "⚠ No completed matches found. Make sure the match list has loaded (the API key must be set and the page refreshed)." });
+        return;
+      }
 
       setSyncProgress({ done: 0, total: completed.length, msg: `Found ${completed.length} completed matches. Starting sync…` });
 
