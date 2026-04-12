@@ -483,10 +483,14 @@ export function ScoreEntryPage({ leagueCode }) {
         fld:  { catches: stat.fld.catches, stumpings: stat.fld.stumpings, runoutDirect: stat.fld.runoutDirect, runoutAssist: stat.fld.runoutAssist },
       };
     }
-    // Validate: no unexpected team should be present
+    // Validate the scorecard belongs to this fixture.
+    // pushAllScores already filters out players whose IPL team isn't in the fixture,
+    // so stray name-matches from a third team are harmless noise.
+    // Only hard-fail if NEITHER expected team has any matched players at all —
+    // that means the scorecard is genuinely for a completely different match.
     const expected = new Set([fixture.home, fixture.away]);
-    const unexpected = [...teamsFound].filter(t => !expected.has(t));
-    if (unexpected.length) {
+    const expectedFound = [...teamsFound].filter(t => expected.has(t));
+    if (expectedFound.length === 0 && teamsFound.size > 0) {
       throw new Error(`Wrong scorecard: found ${[...teamsFound].join("/")} but M${fixture.match} is ${fixture.home} vs ${fixture.away}. Check the Cricbuzz ID.`);
     }
     if (!Object.keys(matchStats).length) {
