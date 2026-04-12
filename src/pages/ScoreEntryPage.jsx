@@ -603,6 +603,107 @@ export function ScoreEntryPage({ leagueCode }) {
     setLastPoll(new Date());
   }, [leagueCode, bulkIdText, allPlayers, pushAllScores]);
 
+  // ── Purge stale stats ─────────────────────────────────────────
+  // Removes player entries from weeks where their IPL team has no synced
+  // fixture in matchIdMap.  This fixes old-corruption data that survived
+  // before the stale-data merge fix was added — e.g. Buttler's Week 4
+  // entry when GT's Week 4 fixture hasn't been played / synced yet.
+  //
+  // Safety: if a team has NO synced fixtures at all (never appears in
+  // matchIdMap) we leave their data alone — it may be manually entered.
+  const purgeStaleStats = useCallback(async () => {
+    if (!leagueCode) return 0;
+    const code = leagueCode.toUpperCase();
+
+    // Which fixtures have been synced?
+    const savedSnap = await get(ref(db, `leagues/${code}/config/matchIds`));
+    const idMap = savedSnap.val() || {};
+
+    // Build: IPL team → Set<fantasy week> that have a synced fixture
+    const syncedTeamWeeks = {};
+    for (const matchNum of Object.keys(idMap)) {
+      const fixture = IPL_2026_MATCHES.find(f => f.match === Number(matchNum));
+      if (!fixture) continue;
+      for (const [team, gameRound] of [[fixture.home, fixture.homeGame], [fixture.away, fixture.awayGame]]) {
+        const w = gameRoundToFantasyWeek(gameRound);
+        if (!syncedTeamWeeks[team]) syncedTeamWeeks[team] = new Set();
+        syncedTeamWeeks[team].add(w);
+      }
+    }
+
+    let removed = 0;
+    const dbUpdates = {};
+
+    for (let w = 1; w <= 12; w++) {
+      const statsSnap = await get(ref(db, `leagues/${code}/season/stats/${w}`));
+      const existing = statsSnap.val() || {};
+      if (!Object.keys(existing).length) continue;
+
+      const cleaned = {};
+      for (const [pid, stat] of Object.entries(existing)) {
+        const team = PLAYER_IPL_TEAM[pid] || "";
+        // Keep if: unknown team, OR team has a synced fixture for this week,
+        // OR team has never been synced at all (may be manually entered).
+        const hasSyncedWeeks = team && syncedTeamWeeks[team];
+        if (!hasSyncedWeeks || syncedTeamWeeks[team].has(w)) {
+          cleaned[pid] = stat;
+        } else {
+          removed++;
+        }
+      }
+
+      if (Object.keys(cleaned).length === Object.keys(existing).length) continue; // nothing changed
+
+      // Recalculate points for the cleaned set
+      const cleanedPoints = {};
+      for (const [pid, stat] of Object.entries(cleaned)) {
+        const nm = {
+          bat:  { runs: n(stat.bat?.runs), balls: n(stat.bat?.balls), fours: n(stat.bat?.fours), sixes: n(stat.bat?.sixes), out: !!stat.bat?.out },
+          bowl: { overs: n(stat.bowl?.overs), runs: n(stat.bowl?.runs), wkts: n(stat.bowl?.wkts), maidens: n(stat.bowl?.maidens), dots: n(stat.bowl?.dots) },
+          fld:  { catches: n(stat.fld?.catches), stumpings: n(stat.fld?.stumpings), runoutDirect: n(stat.fld?.runoutDirect), runoutAssist: n(stat.fld?.runoutAssist) },
+        };
+        cleanedPoints[pid] = calcPlayerPoints(nm, DEFAULT_RULES);
+      }
+
+      dbUpdates[`leagues/${code}/season/stats/${w}`] = cleaned;
+      dbUpdates[`leagues/${code}/season/playerPoints/${w}`] = cleanedPoints;
+
+      // Recompute team totals for affected weeks
+      const lineupsSnap = await get(ref(db, `leagues/${code}/season/lineups/${w}`));
+      const lineups = lineupsSnap.val() || {};
+      const teamTotals = {};
+      for (const [teamName, ld] of Object.entries(lineups)) {
+        const starters  = (ld?.starters || []).map(String);
+        const captainId = ld?.captainId ? String(ld.captainId) : null;
+        const vcId      = ld?.vcId      ? String(ld.vcId)      : null;
+        let total = 0;
+        for (const pid of starters) {
+          const base = cleanedPoints[pid] || 0;
+          const mult = pid === captainId ? 2 : pid === vcId ? 1.5 : 1;
+          total += base * mult;
+        }
+        teamTotals[teamName] = Math.round(total);
+      }
+      dbUpdates[`leagues/${code}/season/teamPoints/${w}`] = teamTotals;
+
+      // Update matchup scores for this week
+      const schedSnap = await get(ref(db, `leagues/${code}/season/schedule/${w}`));
+      const schedWeek = schedSnap.val();
+      if (schedWeek?.matchups) {
+        dbUpdates[`leagues/${code}/season/schedule/${w}/matchups`] = schedWeek.matchups.map(m => ({
+          ...m,
+          homePoints: teamTotals[m.home] ?? m.homePoints ?? null,
+          awayPoints: teamTotals[m.away] ?? m.awayPoints ?? null,
+        }));
+      }
+    }
+
+    if (Object.keys(dbUpdates).length) {
+      await update(ref(db), dbUpdates);
+    }
+    return removed;
+  }, [leagueCode]);
+
   // ── Full-season sync ───────────────────────────────────────────
   // Strategy:
   //  1. Fetch live + recent from API and update the persisted ID map
@@ -678,14 +779,19 @@ export function ScoreEntryPage({ leagueCode }) {
           msg: `${missing.length} fixture${missing.length > 1 ? "s" : ""} have no ID yet: ${missing.map(f => `M${f.match}`).join(", ")} — paste below` });
       }
 
+      // Purge any stale player entries left over from old bad syncs
+      setSyncProgress({ done: withId.length, total: withId.length, msg: "Cleaning up stale data…" });
+      let purged = 0;
+      try { purged = await purgeStaleStats(); } catch (_) {}
+
       setBulkResults(results);
       setSyncProgress({ done: withId.length, total: withId.length,
-        msg: `✓ Sync complete — ${synced} synced${errors ? `, ${errors} errors (see log below)` : ""}${missing.length ? ` · ${missing.length} missing IDs` : ""}` });
+        msg: `✓ Sync complete — ${synced} synced${errors ? `, ${errors} errors (see log below)` : ""}${missing.length ? ` · ${missing.length} missing IDs` : ""}${purged > 0 ? ` · ${purged} stale entries removed` : ""}` });
       setLastPoll(new Date());
     } catch (e) {
       setSyncProgress(p => ({ ...(p || {}), msg: `✗ Sync failed: ${e.message}` }));
     }
-  }, [leagueCode, syncOneFixture]);
+  }, [leagueCode, syncOneFixture, purgeStaleStats]);
 
   useEffect(() => () => pollerRef.current?.stop(), []);
 
@@ -1013,7 +1119,7 @@ export function ScoreEntryPage({ leagueCode }) {
               }}
             />
 
-            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <button className="primary" onClick={bulkSync}
                 disabled={!bulkIdText.trim() || syncProgress?.msg?.startsWith("[")} type="button">
                 ⟳ Sync All IDs
@@ -1023,6 +1129,25 @@ export function ScoreEntryPage({ leagueCode }) {
                   {[...new Set(bulkIdText.split(/[\n,\s;]+/).filter(s => /^\d{5,7}$/.test(s.trim())))].length} IDs detected
                 </span>
               )}
+              <button className="secondary" type="button"
+                disabled={syncProgress?.msg?.startsWith("[")}
+                title="Remove player stats from weeks where their IPL team has no synced fixture — fixes stale data from old bad syncs"
+                onClick={async () => {
+                  setSyncProgress({ done: 0, total: 0, msg: "Scanning for stale data…" });
+                  setBulkResults([]);
+                  try {
+                    const removed = await purgeStaleStats();
+                    setSyncProgress({ done: 1, total: 1,
+                      msg: removed > 0
+                        ? `✓ Removed ${removed} stale player entr${removed === 1 ? "y" : "ies"} from wrong weeks`
+                        : "✓ Nothing to clean — all player data is in the correct weeks"
+                    });
+                  } catch (e) {
+                    setSyncProgress({ done: 0, total: 0, msg: `✗ Cleanup failed: ${e.message}` });
+                  }
+                }}>
+                ✦ Clean Up Stale Data
+              </button>
             </div>
 
             {/* Per-ID results */}
