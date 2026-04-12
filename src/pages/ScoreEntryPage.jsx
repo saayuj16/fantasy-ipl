@@ -103,7 +103,9 @@ export function ScoreEntryPage({ leagueCode }) {
   // Persistent map: fixture match number (string) → Cricbuzz match ID
   // Stored in Firebase so IDs accumulate across sessions and sync runs
   const [matchIdMap,   setMatchIdMap]   = useState({});
-  const [idInputs,     setIdInputs]     = useState({}); // controlled inputs for missing IDs
+  // Bulk sync: user pastes a list of Cricbuzz IDs; we auto-detect fixture per ID
+  const [bulkIdText,   setBulkIdText]   = useState("");
+  const [bulkResults,  setBulkResults]  = useState([]); // [{id, status, msg}]
 
   const pollerRef = useRef(null);
 
@@ -459,47 +461,143 @@ export function ScoreEntryPage({ leagueCode }) {
     }
   }, [selectedMatch, manualMatchId, allPlayers, iplMatchNum]);
 
-  // ── Shared helper: sync one fixture's scorecard ───────────────
+  // ── Shared helper: fetch + parse scorecard stats for a known fixture ─
+  // Validates that the scorecard's players belong to the expected teams —
+  // catches the common error of entering the wrong Cricbuzz ID for a slot.
   const syncOneFixture = useCallback(async (fixture, cricbuzzId) => {
     const sc       = await fetchScorecard(cricbuzzId);
     const apiStats = parseScorecardToStats(sc);
+    if (!Object.keys(apiStats).length) {
+      throw new Error("No player data returned — match may not be complete yet");
+    }
     const matchStats = {};
+    const teamsFound = new Set();
     for (const [apiName, stat] of Object.entries(apiStats)) {
       const player = matchPlayerName(apiName, allPlayers);
       if (!player) continue;
+      const t = PLAYER_IPL_TEAM[String(player.id)] || "";
+      if (t) teamsFound.add(t);
       matchStats[String(player.id)] = {
         bat:  { runs: stat.bat.runs,  balls: stat.bat.balls,  fours: stat.bat.fours,  sixes: stat.bat.sixes,  out: stat.bat.out  },
         bowl: { overs: stat.bowl.overs, runs: stat.bowl.runs, wkts: stat.bowl.wkts, maidens: stat.bowl.maidens, dots: stat.bowl.dots },
         fld:  { catches: stat.fld.catches, stumpings: stat.fld.stumpings, runoutDirect: stat.fld.runoutDirect, runoutAssist: stat.fld.runoutAssist },
       };
     }
+    // Validate: no unexpected team should be present
+    const expected = new Set([fixture.home, fixture.away]);
+    const unexpected = [...teamsFound].filter(t => !expected.has(t));
+    if (unexpected.length) {
+      throw new Error(`Wrong scorecard: found ${[...teamsFound].join("/")} but M${fixture.match} is ${fixture.home} vs ${fixture.away}. Check the Cricbuzz ID.`);
+    }
+    if (!Object.keys(matchStats).length) {
+      throw new Error("0 players matched from scorecard");
+    }
     await pushAllScores(matchStats, fixture);
   }, [allPlayers, pushAllScores]);
 
-  // ── Save a Cricbuzz match ID for a fixture to Firebase ────────
-  const saveMatchId = useCallback(async (matchNum, cricbuzzId) => {
-    if (!leagueCode || !cricbuzzId) return;
+  // ── Bulk sync: paste any list of Cricbuzz IDs → auto-detect fixture ─
+  // Fetches each scorecard, identifies the two teams from matched players,
+  // finds the correct fixture automatically — no risk of wrong-slot errors.
+  const bulkSync = useCallback(async () => {
+    if (!leagueCode) return;
     const code = leagueCode.toUpperCase();
-    const updated = { ...matchIdMap, [String(matchNum)]: String(cricbuzzId).trim() };
-    await update(ref(db), { [`leagues/${code}/config/matchIds`]: updated });
-    // setMatchIdMap is handled by the onValue listener
-  }, [leagueCode, matchIdMap]);
-
-  // ── Sync a single missing fixture by its entered ID ───────────
-  const syncMissingFixture = useCallback(async (fixture) => {
-    const id = (idInputs[String(fixture.match)] || "").trim();
-    if (!id) return;
-    setSyncProgress({ done: 0, total: 1, msg: `Syncing M${fixture.match}: ${fixture.home} vs ${fixture.away}…` });
-    try {
-      await saveMatchId(fixture.match, id);
-      await syncOneFixture(fixture, id);
-      setIdInputs(prev => { const n = { ...prev }; delete n[String(fixture.match)]; return n; });
-      setSyncProgress({ done: 1, total: 1, msg: `✓ M${fixture.match} synced.` });
-      setLastPoll(new Date());
-    } catch (e) {
-      setSyncProgress({ done: 0, total: 1, msg: `✗ M${fixture.match} failed: ${e.message}` });
+    const ids = [...new Set(
+      bulkIdText.split(/[\n,\s;]+/).map(s => s.trim()).filter(s => /^\d{5,7}$/.test(s))
+    )];
+    if (!ids.length) {
+      setSyncProgress({ done: 0, total: 0, msg: "⚠ No valid IDs found — paste 5-7 digit Cricbuzz match IDs." });
+      return;
     }
-  }, [idInputs, saveMatchId, syncOneFixture]);
+    setSyncProgress({ done: 0, total: ids.length, msg: `Fetching ${ids.length} scorecards…` });
+    setBulkResults([]);
+
+    const savedSnap = await get(ref(db, `leagues/${code}/config/matchIds`));
+    const idMap = { ...(savedSnap.val() || {}) };
+
+    // Pre-seed usedFixtureIndices from already-saved ID map so we don't double-book
+    const usedFixtureIndices = new Set(
+      Object.entries(idMap)
+        .map(([matchNum]) => IPL_2026_MATCHES.findIndex(f => f.match === Number(matchNum)))
+        .filter(i => i >= 0)
+    );
+
+    let synced = 0, skipped = 0, errors = 0;
+    const results = [];
+
+    for (let i = 0; i < ids.length; i++) {
+      const cricbuzzId = ids[i];
+      setSyncProgress({ done: i, total: ids.length, msg: `[${i + 1}/${ids.length}] Scorecard ${cricbuzzId}…` });
+      try {
+        const sc = await fetchScorecard(cricbuzzId);
+        const apiStats = parseScorecardToStats(sc);
+        if (!Object.keys(apiStats).length) {
+          results.push({ id: cricbuzzId, status: "skip", msg: "No player data (not complete yet?)" });
+          skipped++;
+          await new Promise(r => setTimeout(r, 400));
+          continue;
+        }
+
+        // Build stats + tally teams from matched players
+        const matchStats = {};
+        const teamCounts = {};
+        for (const [apiName, stat] of Object.entries(apiStats)) {
+          const player = matchPlayerName(apiName, allPlayers);
+          if (!player) continue;
+          const t = PLAYER_IPL_TEAM[String(player.id)] || "";
+          if (t) teamCounts[t] = (teamCounts[t] || 0) + 1;
+          matchStats[String(player.id)] = {
+            bat:  { runs: stat.bat.runs,  balls: stat.bat.balls,  fours: stat.bat.fours,  sixes: stat.bat.sixes,  out: stat.bat.out  },
+            bowl: { overs: stat.bowl.overs, runs: stat.bowl.runs, wkts: stat.bowl.wkts, maidens: stat.bowl.maidens, dots: stat.bowl.dots },
+            fld:  { catches: stat.fld.catches, stumpings: stat.fld.stumpings, runoutDirect: stat.fld.runoutDirect, runoutAssist: stat.fld.runoutAssist },
+          };
+        }
+
+        // Pick top-2 teams by matched player count
+        const topTeams = Object.entries(teamCounts)
+          .sort((a, b) => b[1] - a[1]).slice(0, 2).map(([t]) => t);
+
+        if (topTeams.length < 2) {
+          results.push({ id: cricbuzzId, status: "skip", msg: `Only ${topTeams.length} team detected (${topTeams.join(", ") || "none"}) — names may not match roster` });
+          skipped++;
+          await new Promise(r => setTimeout(r, 400));
+          continue;
+        }
+
+        const [tA, tB] = topTeams;
+        // Find the earliest unmatched fixture for this team pair
+        const fixtureIdx = IPL_2026_MATCHES.findIndex((f, idx) =>
+          !usedFixtureIndices.has(idx) &&
+          ((f.home === tA && f.away === tB) || (f.home === tB && f.away === tA))
+        );
+        if (fixtureIdx < 0) {
+          results.push({ id: cricbuzzId, status: "skip", msg: `No unmatched fixture for ${tA} vs ${tB}` });
+          skipped++;
+          await new Promise(r => setTimeout(r, 400));
+          continue;
+        }
+
+        usedFixtureIndices.add(fixtureIdx);
+        const fixture = IPL_2026_MATCHES[fixtureIdx];
+        idMap[String(fixture.match)] = cricbuzzId;
+
+        await pushAllScores(matchStats, fixture);
+        synced++;
+        results.push({ id: cricbuzzId, status: "ok",
+          msg: `M${fixture.match}: ${fixture.home} vs ${fixture.away} · ${Object.keys(matchStats).length} players` });
+      } catch (e) {
+        errors++;
+        results.push({ id: cricbuzzId, status: "error", msg: e.message });
+      }
+      await new Promise(r => setTimeout(r, 700));
+    }
+
+    // Persist all newly-discovered IDs in one write
+    await update(ref(db), { [`leagues/${code}/config/matchIds`]: idMap });
+    setBulkResults(results);
+    setSyncProgress({ done: ids.length, total: ids.length,
+      msg: `✓ Done — ${synced} synced, ${skipped} skipped, ${errors} errors` });
+    setLastPoll(new Date());
+  }, [leagueCode, bulkIdText, allPlayers, pushAllScores]);
 
   // ── Full-season sync ───────────────────────────────────────────
   // Strategy:
@@ -855,55 +953,69 @@ export function ScoreEntryPage({ leagueCode }) {
         )}
       </div>
 
-      {/* ── Missing fixture IDs panel ── */}
-      {hasKey && (() => {
-        const now = Date.now();
-        const completedFixtures = IPL_2026_MATCHES.filter(f => f.time < now);
-        const missingFixtures = completedFixtures.filter(f => !matchIdMap[String(f.match)]);
-        if (!missingFixtures.length) return null;
-        return (
-          <div className="panel" style={{ marginBottom: 12 }}>
-            <div className="panel-head">
-              <div style={{ fontWeight: 700, fontSize: 14 }}>
-                Missing Match IDs
-                <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 400, color: "var(--text-dim)" }}>
-                  {missingFixtures.length} of {completedFixtures.length} completed fixtures need a Cricbuzz ID to sync
-                </span>
-              </div>
-            </div>
-            <div style={{ padding: "8px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={{ fontSize: 11, color: "var(--text-dim)", marginBottom: 4 }}>
-                Open each match on cricbuzz.com — the ID is the number in the URL
-                (e.g. cricbuzz.com/live-cricket-scorecard/<strong style={{ color: "var(--text)" }}>149618</strong>/...).
-                Paste it here once; it's saved permanently.
-              </div>
-              {missingFixtures.map(f => (
-                <div key={f.match} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <span style={{ fontSize: 12, minWidth: 180, color: "var(--text-dim)" }}>
-                    <strong style={{ color: "var(--text)" }}>M{f.match}</strong> · {f.home} vs {f.away}
-                    <span style={{ marginLeft: 6, fontSize: 10, color: "var(--text-muted)" }}>{f.date}</span>
-                  </span>
-                  <input
-                    className="search-box"
-                    placeholder="Cricbuzz match ID…"
-                    value={idInputs[String(f.match)] || ""}
-                    onChange={e => setIdInputs(prev => ({ ...prev, [String(f.match)]: e.target.value }))}
-                    onKeyDown={e => e.key === "Enter" && syncMissingFixture(f)}
-                    style={{ width: 160, fontSize: 12 }}
-                    type="number"
-                  />
-                  <button className="mini primary"
-                    onClick={() => syncMissingFixture(f)}
-                    disabled={!(idInputs[String(f.match)] || "").trim()}
-                    type="button">
-                    Sync
-                  </button>
-                </div>
-              ))}
+      {/* ── Bulk sync panel ── */}
+      {hasKey && (
+        <div className="panel" style={{ marginBottom: 12 }}>
+          <div className="panel-head">
+            <div style={{ fontWeight: 700, fontSize: 14 }}>Sync Past Matches</div>
+            <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+              {Object.keys(matchIdMap).length} fixture{Object.keys(matchIdMap).length !== 1 ? "s" : ""} saved ·{" "}
+              {IPL_2026_MATCHES.filter(f => f.time < Date.now() && matchIdMap[String(f.match)]).length} synced
             </div>
           </div>
-        );
-      })()}
+          <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ fontSize: 12, color: "var(--text-dim)", lineHeight: 1.6 }}>
+              Go to <strong style={{ color: "var(--text)" }}>cricbuzz.com</strong>, open each completed IPL match scorecard,
+              and copy the number from the URL:
+              <code style={{ marginLeft: 6, fontSize: 11, color: "var(--gold)" }}>/live-cricket-scorecard/<strong>149618</strong>/...</code>
+              <br />
+              Paste all the IDs below — the system auto-detects which fixture each scorecard belongs to.
+              No need to match them to matches manually.
+            </div>
+
+            <textarea
+              value={bulkIdText}
+              onChange={e => setBulkIdText(e.target.value)}
+              placeholder={"Paste IDs one per line (or space/comma separated):\n149618\n149612\n149605\n..."}
+              rows={5}
+              style={{
+                fontFamily: "monospace", fontSize: 13, resize: "vertical",
+                background: "var(--bg2)", border: "1px solid var(--border)",
+                color: "var(--text)", borderRadius: "var(--radius-sm)", padding: "8px 10px",
+              }}
+            />
+
+            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+              <button className="primary" onClick={bulkSync}
+                disabled={!bulkIdText.trim() || syncProgress?.msg?.startsWith("[")} type="button">
+                ⟳ Sync All IDs
+              </button>
+              {bulkIdText.trim() && (
+                <span style={{ fontSize: 11, color: "var(--text-dim)" }}>
+                  {[...new Set(bulkIdText.split(/[\n,\s;]+/).filter(s => /^\d{5,7}$/.test(s.trim())))].length} IDs detected
+                </span>
+              )}
+            </div>
+
+            {/* Per-ID results */}
+            {bulkResults.length > 0 && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 3,
+                maxHeight: 220, overflowY: "auto", fontSize: 11,
+                background: "var(--bg2)", borderRadius: "var(--radius-sm)",
+                padding: "8px 10px", border: "1px solid var(--border)" }}>
+                {bulkResults.map((r, i) => (
+                  <div key={i} style={{ display: "flex", gap: 8 }}>
+                    <span style={{ color: "var(--text-muted)", minWidth: 54, fontFamily: "monospace" }}>{r.id}</span>
+                    <span style={{ color: r.status === "ok" ? "var(--green)" : r.status === "error" ? "var(--red)" : "var(--gold)" }}>
+                      {r.status === "ok" ? "✓" : r.status === "error" ? "✗" : "–"} {r.msg}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ── Manual stats table ── */}
       <div style={{ marginBottom: 8 }}>
