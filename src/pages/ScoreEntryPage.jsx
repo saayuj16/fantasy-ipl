@@ -750,61 +750,62 @@ export function ScoreEntryPage({ leagueCode }) {
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
                 ✓ API key set · "Fetch Scorecard" works for any completed match · "Live Poll" updates every 30s during active matches
               </div>
-
-              {/* ── Full-season sync ── */}
-              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700 }}>Sync Full Season</div>
-                    <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 2 }}>
-                      Fetches scorecards for every completed IPL match this season and writes them to the correct fantasy weeks automatically.
-                    </div>
-                  </div>
-                  <button
-                    className="primary"
-                    onClick={syncFullSeason}
-                    disabled={!liveMatches.length || !!syncProgress?.msg?.startsWith("[")}
-                    type="button"
-                    style={{ whiteSpace: "nowrap" }}
-                  >
-                    ⟳ Sync Full Season
-                  </button>
-                </div>
-
-                {syncProgress && (
-                  <div>
-                    {/* Progress bar */}
-                    {syncProgress.total > 0 && (
-                      <div style={{ height: 4, background: "var(--border2)", borderRadius: 2, marginBottom: 6, overflow: "hidden" }}>
-                        <div style={{
-                          height: "100%", borderRadius: 2,
-                          background: syncProgress.msg?.startsWith("✓") ? "var(--green)" : "var(--gold)",
-                          width: `${Math.round((syncProgress.done / syncProgress.total) * 100)}%`,
-                          transition: "width 0.3s",
-                        }} />
-                      </div>
-                    )}
-                    <div style={{
-                      fontSize: 12, padding: "6px 10px", borderRadius: "var(--radius-sm)",
-                      background: syncProgress.msg?.startsWith("✓") ? "rgba(74,222,128,0.08)"
-                               : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "rgba(248,113,113,0.08)"
-                               : "rgba(245,166,35,0.08)",
-                      color: syncProgress.msg?.startsWith("✓") ? "var(--green)"
-                           : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "var(--red)"
-                           : "var(--gold)",
-                      border: "1px solid",
-                      borderColor: syncProgress.msg?.startsWith("✓") ? "rgba(74,222,128,0.2)"
-                                 : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "rgba(248,113,113,0.2)"
-                                 : "rgba(245,166,35,0.2)",
-                    }}>
-                      {syncProgress.total > 0 && `${syncProgress.done}/${syncProgress.total} · `}
-                      {syncProgress.msg}
-                    </div>
-                  </div>
-                )}
-              </div>
             </div>
           )}
+
+          {/* ── Full-season sync — always visible ── */}
+          <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12, marginTop: hasKey ? 12 : 0, display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>Sync Full Season</div>
+                <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 2 }}>
+                  {hasKey
+                    ? "Fetches scorecards for every completed IPL match this season and writes them to the correct fantasy weeks automatically."
+                    : "Save your RapidAPI key above to enable full-season sync."}
+                </div>
+              </div>
+              <button
+                className="primary"
+                onClick={syncFullSeason}
+                disabled={!hasKey || !liveMatches.length || syncProgress?.msg?.startsWith("[")}
+                type="button"
+                style={{ whiteSpace: "nowrap" }}
+              >
+                ⟳ Sync Full Season
+              </button>
+            </div>
+
+            {syncProgress && (
+              <div>
+                {syncProgress.total > 0 && (
+                  <div style={{ height: 4, background: "var(--border2)", borderRadius: 2, marginBottom: 6, overflow: "hidden" }}>
+                    <div style={{
+                      height: "100%", borderRadius: 2,
+                      background: syncProgress.msg?.startsWith("✓") ? "var(--green)" : "var(--gold)",
+                      width: `${Math.round((syncProgress.done / syncProgress.total) * 100)}%`,
+                      transition: "width 0.3s",
+                    }} />
+                  </div>
+                )}
+                <div style={{
+                  fontSize: 12, padding: "6px 10px", borderRadius: "var(--radius-sm)",
+                  background: syncProgress.msg?.startsWith("✓") ? "rgba(74,222,128,0.08)"
+                             : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "rgba(248,113,113,0.08)"
+                             : "rgba(245,166,35,0.08)",
+                  color: syncProgress.msg?.startsWith("✓") ? "var(--green)"
+                       : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "var(--red)"
+                       : "var(--gold)",
+                  border: "1px solid",
+                  borderColor: syncProgress.msg?.startsWith("✓") ? "rgba(74,222,128,0.2)"
+                             : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "rgba(248,113,113,0.2)"
+                             : "rgba(245,166,35,0.2)",
+                }}>
+                  {syncProgress.total > 0 && `${syncProgress.done}/${syncProgress.total} · `}
+                  {syncProgress.msg}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
