@@ -54,7 +54,11 @@ export async function fetchRecentMatches() {
   return extractIplMatches(data, "recent");
 }
 
-// ── Get scorecard for a match ──────────────────────────────────
+// ── Get all matches in a series (for full-season sync) ────────
+// seriesId comes from matchInfo.seriesId on any live/recent match.
+export async function fetchSeriesMatches(seriesId) {
+  return apiFetch(`/series/v1/${seriesId}/matches`);
+}
 export async function fetchScorecard(matchId) {
   return apiFetch(`/mcenter/v1/${matchId}/scard`);
 }

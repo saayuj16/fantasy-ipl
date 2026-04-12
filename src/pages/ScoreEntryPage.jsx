@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { auth, db } from "../firebase";
 import { ref, onValue, get, update } from "firebase/database";
 import { calcPlayerPoints } from "../services/scoring";
-import { LiveScorePoller, matchPlayerName, fetchScorecard, parseScorecardToStats } from "../services/liveScores";
+import { LiveScorePoller, matchPlayerName, fetchScorecard, parseScorecardToStats, fetchSeriesMatches } from "../services/liveScores";
 import { IPL_2026_MATCHES, gameRoundToFantasyWeek } from "../services/iplSchedule";
 import { players as ALL_PLAYERS } from "../players";
 
@@ -85,6 +85,7 @@ export function ScoreEntryPage({ leagueCode }) {
   const [week,         setWeek]         = useState(1);
   const [iplMatchNum,  setIplMatchNum]  = useState(""); // IPL fixture number (match-based entry)
   const [saving,       setSaving]       = useState(false);
+  const [syncProgress, setSyncProgress] = useState(null); // { done, total, msg }
   const [status,       setStatus]       = useState("");
   const [stats,        setStats]        = useState({});
   const [search,       setSearch]       = useState("");
@@ -206,30 +207,30 @@ export function ScoreEntryPage({ leagueCode }) {
 
   // ── Firebase push helpers ──────────────────────────────────────
 
-  const pushAllScores = useCallback(async (currentStats) => {
+  // fixtureOverride lets syncFullSeason pass a per-match fixture without
+  // changing component state — falls back to the UI-selected iplFixture.
+  const pushAllScores = useCallback(async (currentStats, fixtureOverride = null) => {
     if (!leagueCode) return;
     const code = leagueCode.toUpperCase();
+    const activeFixture = fixtureOverride ?? iplFixture;
 
     // Determine which fantasy week each player's stats belong to.
-    // In match mode: home-team players → homeGame, away-team players → awayGame.
-    // In manual week mode: everyone → selected week.
-    // Use PLAYER_IPL_TEAM (players.js) — authoritative, never stale.
     const getTargetWeek = (pid) => {
-      if (!iplFixture) return week;
+      if (!activeFixture) return week;
       const iplTeam = PLAYER_IPL_TEAM[String(pid)] || "";
-      if (iplTeam === iplFixture.home) return gameRoundToFantasyWeek(iplFixture.homeGame);
-      if (iplTeam === iplFixture.away) return gameRoundToFantasyWeek(iplFixture.awayGame);
-      return week; // fallback (shouldn't reach here in match mode)
+      if (iplTeam === activeFixture.home) return gameRoundToFantasyWeek(activeFixture.homeGame);
+      if (iplTeam === activeFixture.away) return gameRoundToFantasyWeek(activeFixture.awayGame);
+      return week;
     };
 
     // Group stats and points by target week
     const statsByWeek = {};
     const pointsByWeek = {};
     for (const [pid, stat] of Object.entries(currentStats)) {
-      // In match mode, only process players from the two fixture IPL teams.
-      if (iplFixture) {
+      // Only process players from the two fixture IPL teams.
+      if (activeFixture) {
         const iplTeam = PLAYER_IPL_TEAM[String(pid)] || "";
-        if (iplTeam !== iplFixture.home && iplTeam !== iplFixture.away) continue;
+        if (iplTeam !== activeFixture.home && iplTeam !== activeFixture.away) continue;
       }
       const normalized = {
         bat:  { runs: n(stat.bat?.runs), balls: n(stat.bat?.balls), fours: n(stat.bat?.fours), sixes: n(stat.bat?.sixes), out: !!stat.bat?.out },
@@ -293,7 +294,7 @@ export function ScoreEntryPage({ leagueCode }) {
 
     await update(ref(db), dbUpdates);
     setLastPoll(new Date());
-  }, [leagueCode, week, iplFixture, room]);
+  }, [leagueCode, week, iplFixture]);
 
   // Debounced auto-save on every stat change
   const debouncedPush = useDebounce(pushAllScores, 800);
@@ -412,6 +413,106 @@ export function ScoreEntryPage({ leagueCode }) {
       setPollError(e?.message || "API error");
     }
   }, [selectedMatch, manualMatchId, allPlayers]);
+
+  // ── Full-season sync ───────────────────────────────────────────
+  // 1. Extracts the IPL series ID from the already-loaded match list.
+  // 2. Fetches all series matches from Cricbuzz.
+  // 3. For each completed match, fetches its scorecard and writes stats
+  //    to the correct fantasy week(s) via pushAllScores.
+  const syncFullSeason = useCallback(async () => {
+    if (!leagueCode) return;
+    setSyncProgress({ done: 0, total: 0, msg: "Finding IPL series ID…" });
+
+    try {
+      // Get series ID from the already-fetched match list
+      const anyMatch = liveMatches[0];
+      const seriesId = anyMatch?.seriesId;
+      if (!seriesId) {
+        setSyncProgress({ done: 0, total: 0, msg: "⚠ Series ID not found. Make sure the API key is set and the match list has loaded (scroll down to Live Score API)." });
+        return;
+      }
+
+      setSyncProgress({ done: 0, total: 0, msg: `Fetching all IPL matches for series ${seriesId}…` });
+      const seriesData = await fetchSeriesMatches(seriesId);
+
+      // Parse matches — Cricbuzz returns matchDetails[].matchDetailsMap.match[]
+      const allMatchInfos = [];
+      for (const detail of seriesData?.matchDetails || []) {
+        for (const m of detail?.matchDetailsMap?.match || []) {
+          if (m.matchInfo) allMatchInfos.push(m.matchInfo);
+        }
+      }
+      if (!allMatchInfos.length) {
+        setSyncProgress({ done: 0, total: 0, msg: "⚠ No matches found in series data. The API response format may have changed." });
+        return;
+      }
+
+      // Keep only completed matches (state "Complete" or status has "won"/"tied")
+      const completed = allMatchInfos.filter(m => {
+        const state  = (m.state  || "").toLowerCase();
+        const status = (m.status || "").toLowerCase();
+        return state === "complete" || status.includes("won") || status.includes("tied") || status.includes("no result");
+      });
+
+      setSyncProgress({ done: 0, total: completed.length, msg: `Found ${completed.length} completed matches. Starting sync…` });
+
+      // Track used fixture indices so teams-that-met-twice get the right match
+      const usedFixtureIndices = new Set();
+      let synced = 0, skipped = 0, errors = 0;
+
+      for (let i = 0; i < completed.length; i++) {
+        const m = completed[i];
+        const t1 = m.team1?.teamSName || "";
+        const t2 = m.team2?.teamSName || "";
+
+        // Match to our IPL_2026_MATCHES schedule by team pair (chronological order)
+        const fixtureIdx = IPL_2026_MATCHES.findIndex((f, idx) =>
+          !usedFixtureIndices.has(idx) &&
+          ((f.home === t1 && f.away === t2) || (f.home === t2 && f.away === t1))
+        );
+
+        setSyncProgress({ done: i, total: completed.length,
+          msg: `[${i + 1}/${completed.length}] ${t1} vs ${t2}${fixtureIdx >= 0 ? ` → M${IPL_2026_MATCHES[fixtureIdx].match}` : " (no fixture — skipping)"}` });
+
+        if (fixtureIdx < 0) { skipped++; continue; }
+
+        usedFixtureIndices.add(fixtureIdx);
+        const fixture = IPL_2026_MATCHES[fixtureIdx];
+
+        try {
+          const sc       = await fetchScorecard(m.matchId);
+          const apiStats = parseScorecardToStats(sc);
+
+          // Build player-id-keyed stat map using name matching
+          const matchStats = {};
+          for (const [apiName, stat] of Object.entries(apiStats)) {
+            const player = matchPlayerName(apiName, allPlayers);
+            if (!player) continue;
+            matchStats[String(player.id)] = {
+              bat:  { runs: stat.bat.runs,  balls: stat.bat.balls,  fours: stat.bat.fours,  sixes: stat.bat.sixes,  out: stat.bat.out  },
+              bowl: { overs: stat.bowl.overs, runs: stat.bowl.runs, wkts: stat.bowl.wkts, maidens: stat.bowl.maidens, dots: stat.bowl.dots },
+              fld:  { catches: stat.fld.catches, stumpings: stat.fld.stumpings, runoutDirect: stat.fld.runoutDirect, runoutAssist: stat.fld.runoutAssist },
+            };
+          }
+
+          await pushAllScores(matchStats, fixture);
+          synced++;
+        } catch (e) {
+          errors++;
+          console.warn(`Sync error M${fixture.match} (${t1} vs ${t2}):`, e.message);
+        }
+
+        // Brief pause to avoid rate-limiting (RapidAPI basic plan ~5 req/s)
+        await new Promise(r => setTimeout(r, 700));
+      }
+
+      setSyncProgress({ done: completed.length, total: completed.length,
+        msg: `✓ Sync complete — ${synced} matches synced, ${skipped} skipped (no fixture), ${errors} errors.` });
+      setLastPoll(new Date());
+    } catch (e) {
+      setSyncProgress(p => ({ ...(p || {}), msg: `✗ Sync failed: ${e.message}` }));
+    }
+  }, [leagueCode, liveMatches, allPlayers, pushAllScores]);
 
   useEffect(() => () => pollerRef.current?.stop(), []);
 
@@ -648,6 +749,59 @@ export function ScoreEntryPage({ leagueCode }) {
 
               <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
                 ✓ API key set · "Fetch Scorecard" works for any completed match · "Live Poll" updates every 30s during active matches
+              </div>
+
+              {/* ── Full-season sync ── */}
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700 }}>Sync Full Season</div>
+                    <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 2 }}>
+                      Fetches scorecards for every completed IPL match this season and writes them to the correct fantasy weeks automatically.
+                    </div>
+                  </div>
+                  <button
+                    className="primary"
+                    onClick={syncFullSeason}
+                    disabled={!liveMatches.length || !!syncProgress?.msg?.startsWith("[")}
+                    type="button"
+                    style={{ whiteSpace: "nowrap" }}
+                  >
+                    ⟳ Sync Full Season
+                  </button>
+                </div>
+
+                {syncProgress && (
+                  <div>
+                    {/* Progress bar */}
+                    {syncProgress.total > 0 && (
+                      <div style={{ height: 4, background: "var(--border2)", borderRadius: 2, marginBottom: 6, overflow: "hidden" }}>
+                        <div style={{
+                          height: "100%", borderRadius: 2,
+                          background: syncProgress.msg?.startsWith("✓") ? "var(--green)" : "var(--gold)",
+                          width: `${Math.round((syncProgress.done / syncProgress.total) * 100)}%`,
+                          transition: "width 0.3s",
+                        }} />
+                      </div>
+                    )}
+                    <div style={{
+                      fontSize: 12, padding: "6px 10px", borderRadius: "var(--radius-sm)",
+                      background: syncProgress.msg?.startsWith("✓") ? "rgba(74,222,128,0.08)"
+                               : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "rgba(248,113,113,0.08)"
+                               : "rgba(245,166,35,0.08)",
+                      color: syncProgress.msg?.startsWith("✓") ? "var(--green)"
+                           : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "var(--red)"
+                           : "var(--gold)",
+                      border: "1px solid",
+                      borderColor: syncProgress.msg?.startsWith("✓") ? "rgba(74,222,128,0.2)"
+                                 : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "rgba(248,113,113,0.2)"
+                                 : "rgba(245,166,35,0.2)",
+                    }}>
+                      {syncProgress.total > 0 && `${syncProgress.done}/${syncProgress.total} · `}
+                      {syncProgress.msg}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
