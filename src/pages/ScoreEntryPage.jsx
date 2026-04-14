@@ -261,23 +261,31 @@ export function ScoreEntryPage({ leagueCode }) {
 
     const dbUpdates = {};
     for (const [w, wStats] of Object.entries(statsByWeek)) {
-      // Merge into existing stats for this week, but don't let stale data survive.
-      // When a fixture is active, any player from EITHER of its two IPL teams should
-      // only appear in this week if wStats explicitly says so.  Without this, a player
-      // who was written to the wrong week by a previous bad sync (e.g. Kohli in Wk4
-      // from before the fixture guard was added) persists indefinitely because the
-      // spread { ...existing, ...wStats } never removes keys.
+      // Merge into existing stats for this week, stripping only the team(s) that
+      // *belong to this specific week* in the fixture — NOT both fixture teams.
+      //
+      // Why the distinction matters for cross-week fixtures:
+      //   M11: RCB homeGame=2→Wk2, CSK awayGame=3→Wk3
+      //   M16: RR  homeGame=4→Wk4, RCB awayGame=3→Wk3
+      //
+      // When syncing M11 and writing to Wk3 (CSK data), we must NOT strip RCB from
+      // Wk3 — RCB's correct Wk3 stats come from M16 and belong there.
+      // Stripping both teams would delete RCB's Wk3 data every time M11 is re-synced.
+      //
+      // Rule: for week W, only strip the team whose game-round maps to W.
+      //   same-week match  → both teams map to W → strip both (no change from before)
+      //   cross-week match → only one team maps to W → strip that one only
       const existingSnap = await get(ref(db, `leagues/${code}/season/stats/${w}`));
       const existing = existingSnap.val() || {};
-      const base = activeFixture
+
+      const teamsForThisWeek = new Set();
+      if (activeFixture) {
+        if (gameRoundToFantasyWeek(activeFixture.homeGame) === Number(w)) teamsForThisWeek.add(activeFixture.home);
+        if (gameRoundToFantasyWeek(activeFixture.awayGame) === Number(w)) teamsForThisWeek.add(activeFixture.away);
+      }
+      const base = teamsForThisWeek.size > 0
         ? Object.fromEntries(
-            Object.entries(existing).filter(([pid]) => {
-              const t = PLAYER_IPL_TEAM[pid] || "";
-              // Keep players from OTHER teams (their stats for this week are unrelated
-              // to this fixture).  Strip both fixture teams so their slots come only
-              // from wStats (which already contains only the team that belongs here).
-              return t !== activeFixture.home && t !== activeFixture.away;
-            })
+            Object.entries(existing).filter(([pid]) => !teamsForThisWeek.has(PLAYER_IPL_TEAM[pid] || ""))
           )
         : existing;
       const merged = { ...base, ...wStats };
