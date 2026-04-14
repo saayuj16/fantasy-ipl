@@ -728,9 +728,17 @@ export function ScoreEntryPage({ leagueCode }) {
       const savedSnap = await get(ref(db, `leagues/${code}/config/matchIds`));
       const idMap = { ...(savedSnap.val() || {}) };
 
-      // Fetch API match list and merge new IDs into the map
+      // Fetch API match list and fill in any gaps in the saved ID map.
+      // Pre-seed apiMappedIndices with fixtures already in idMap so the
+      // discovery loop never overwrites a correct saved ID — without this,
+      // running Sync All a second time could swap IDs for teams that meet
+      // twice (API returns most-recent first → earliest slot gets wrong ID).
       const apiMatches = await fetchAllIplMatches();
-      const apiMappedIndices = new Set();
+      const apiMappedIndices = new Set(
+        Object.keys(idMap)
+          .map(matchNum => IPL_2026_MATCHES.findIndex(f => f.match === Number(matchNum)))
+          .filter(i => i >= 0)
+      );
       for (const m of apiMatches) {
         if (!m.matchId) continue;
         const t1 = m.team1?.teamSName || "", t2 = m.team2?.teamSName || "";
