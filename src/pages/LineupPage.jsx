@@ -305,6 +305,11 @@ export function LineupPage({ leagueCode }) {
     return entry ? entry[0] : null;
   }, [uid, room?.slots]);
 
+  const isHost = useMemo(() =>
+    !!(uid && (room?.hostId === uid || league?.ownerUid === uid)),
+    [uid, room?.hostId, league?.ownerUid]
+  );
+
   const myRoster = useMemo(() => {
     if (!mySlot || !room) return [];
     const team = (room.teams || []).find(t => t.name === mySlot);
@@ -416,6 +421,52 @@ export function LineupPage({ leagueCode }) {
       }
     });
   }, [leagueCode, mySlot, week, myRoster.length]); // eslint-disable-line
+
+  // When the host views this page, silently auto-fill any team that has no
+  // lineup set for the current week.  Non-hosts never trigger this path.
+  useEffect(() => {
+    if (!isHost || !room || !leagueCode) return;
+    const code = leagueCode.toUpperCase();
+    const teams  = room.teams   || [];
+    const players = room.players || {};
+
+    for (const team of teams) {
+      const teamName = team.name;
+      const teamRoster = (team.squadIds || [])
+        .map(id => players[String(id)]).filter(Boolean);
+      if (!teamRoster.length) continue;
+
+      get(ref(db, `leagues/${code}/season/lineups/${week}/${teamName}`)).then(snap => {
+        if (snap.exists()) {
+          const data = snap.val();
+          if (data.slotAssignments && Object.keys(data.slotAssignments).length > 0) return;
+        }
+
+        // Compute auto-fill for this team using the same greedy logic
+        const autoAssign = {};
+        const used = new Set();
+        for (const slotDef of SLOT_DEFINITIONS) {
+          const candidate = teamRoster.find(p => !used.has(String(p.id)) && canFillSlot(p, slotDef));
+          if (candidate) { autoAssign[slotDef.id] = candidate.id; used.add(String(candidate.id)); }
+        }
+        const starters = Object.values(autoAssign).map(String);
+        const batAlr = teamRoster.filter(p =>
+          starters.includes(String(p.id)) &&
+          ["BAT", "ALR", "ALLROUND"].includes(normaliseRole(p.role))
+        );
+        const capId   = batAlr[0]?.id ?? (starters[0] ?? null);
+        const vcIdVal = batAlr[1]?.id ?? (starters[1] ?? null);
+
+        update(ref(db), {
+          [`leagues/${code}/season/lineups/${week}/${teamName}/slotAssignments`]: autoAssign,
+          [`leagues/${code}/season/lineups/${week}/${teamName}/starters`]:        starters,
+          [`leagues/${code}/season/lineups/${week}/${teamName}/captainId`]:       capId   ? String(capId)   : null,
+          [`leagues/${code}/season/lineups/${week}/${teamName}/vcId`]:            vcIdVal ? String(vcIdVal) : null,
+          [`leagues/${code}/season/lineups/${week}/${teamName}/autoFilled`]:      true,
+        }).catch(() => {});
+      });
+    }
+  }, [isHost, leagueCode, week, room?.teams?.length]); // eslint-disable-line
 
   // Players currently in a slot
   const assignedIds = useMemo(() => new Set(Object.values(slotAssignments).filter(Boolean)), [slotAssignments]);
