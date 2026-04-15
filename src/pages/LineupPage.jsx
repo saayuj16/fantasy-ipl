@@ -239,6 +239,7 @@ export function LineupPage({ leagueCode }) {
   const [week,       setWeek]       = useState(1);
   const [saving,     setSaving]     = useState(false);
   const [saveStatus, setSaveStatus] = useState("");
+  const [editingTeam, setEditingTeam] = useState(null); // host override: null = own team
 
   // slotAssignments: { slotId -> playerId }
   const [slotAssignments, setSlotAssignments] = useState({});
@@ -310,13 +311,32 @@ export function LineupPage({ leagueCode }) {
     [uid, room?.hostId, league?.ownerUid]
   );
 
+  // Which team's lineup is being edited (own or host override)
+  const activeSlot = editingTeam || mySlot;
+
+  const activeRoster = useMemo(() => {
+    if (!activeSlot || !room) return [];
+    const teamList = Array.isArray(room.teams) ? room.teams : Object.values(room.teams || {});
+    const team = teamList.find(t => t.name === activeSlot);
+    if (!team?.squadIds?.length) return [];
+    const pm = room.players || {};
+    return team.squadIds.map(id => pm[String(id)]).filter(Boolean);
+  }, [activeSlot, room]);
+
+  // Keep myRoster for the host auto-fill effect (own team only)
   const myRoster = useMemo(() => {
     if (!mySlot || !room) return [];
-    const team = (room.teams || []).find(t => t.name === mySlot);
+    const teamList = Array.isArray(room.teams) ? room.teams : Object.values(room.teams || {});
+    const team = teamList.find(t => t.name === mySlot);
     if (!team?.squadIds?.length) return [];
     const pm = room.players || {};
     return team.squadIds.map(id => pm[String(id)]).filter(Boolean);
   }, [mySlot, room]);
+
+  const allTeams = useMemo(() =>
+    Array.isArray(room?.teams) ? room.teams : Object.values(room?.teams || {}),
+    [room?.teams]
+  );
 
   const playerMap = useMemo(() => room?.players || {}, [room?.players]);
 
@@ -328,8 +348,35 @@ export function LineupPage({ leagueCode }) {
 
   // Load saved lineup — carries forward from previous week if not set
   useEffect(() => {
-    if (!leagueCode || !mySlot || !myRoster.length) return;
+    if (!leagueCode || !activeSlot || !activeRoster.length) return;
     const code = leagueCode.toUpperCase();
+
+    // Host editing another team: just load current data or auto-fill fresh (no carry-forward)
+    if (editingTeam && editingTeam !== mySlot) {
+      get(ref(db, `leagues/${code}/season/lineups/${week}/${editingTeam}`)).then(snap => {
+        if (snap.exists()) {
+          const data = snap.val();
+          setSlotAssignments(data.slotAssignments || {});
+          setCaptainId(data.captainId || null);
+          setVcId(data.vcId || null);
+        } else {
+          const autoAssign = {};
+          const used = new Set();
+          for (const slotDef of SLOT_DEFINITIONS) {
+            const cand = activeRoster.find(p => !used.has(String(p.id)) && canFillSlot(p, slotDef));
+            if (cand) { autoAssign[slotDef.id] = cand.id; used.add(String(cand.id)); }
+          }
+          const starters = Object.values(autoAssign).map(String);
+          const batAlr = activeRoster.filter(p => starters.includes(String(p.id)) && ["BAT","ALR","ALLROUND"].includes(normaliseRole(p.role)));
+          const capId = batAlr[0]?.id ?? starters[0] ?? null;
+          const vcIdVal = batAlr[1]?.id ?? starters[1] ?? null;
+          setSlotAssignments(autoAssign);
+          setCaptainId(capId ? String(capId) : null);
+          setVcId(vcIdVal ? String(vcIdVal) : null);
+        }
+      });
+      return;
+    }
 
     const applyLineup = (data) => {
       setSlotAssignments(data.slotAssignments || {});
@@ -342,12 +389,12 @@ export function LineupPage({ leagueCode }) {
       const autoAssign = {};
       const used = new Set();
       for (const slotDef of SLOT_DEFINITIONS) {
-        const candidate = myRoster.find(p => !used.has(p.id) && canFillSlot(p, slotDef));
+        const candidate = activeRoster.find(p => !used.has(p.id) && canFillSlot(p, slotDef));
         if (candidate) { autoAssign[slotDef.id] = candidate.id; used.add(candidate.id); }
       }
       // Auto-pick captain = highest value player (first BAT or ALR), VC = second
       const starters = Object.values(autoAssign);
-      const batAlr = myRoster.filter(p => starters.includes(p.id) && (p.role === "BAT" || p.role === "ALR" || p.role === "ALLROUND"));
+      const batAlr = activeRoster.filter(p => starters.includes(p.id) && (p.role === "BAT" || p.role === "ALR" || p.role === "ALLROUND"));
       const capId = batAlr[0]?.id ?? starters[0] ?? null;
       const vcIdVal = batAlr[1]?.id ?? starters[1] ?? null;
       setSlotAssignments(autoAssign);
@@ -356,7 +403,7 @@ export function LineupPage({ leagueCode }) {
       return { slotAssignments: autoAssign, captainId: capId ? String(capId) : null, vcId: vcIdVal ? String(vcIdVal) : null };
     };
 
-    get(ref(db, `leagues/${code}/season/lineups/${week}/${mySlot}`)).then(snap => {
+    get(ref(db, `leagues/${code}/season/lineups/${week}/${activeSlot}`)).then(snap => {
       if (snap.exists()) {
         const data = snap.val();
         const hasSlots = data.slotAssignments && Object.keys(data.slotAssignments).length > 0;
@@ -370,14 +417,14 @@ export function LineupPage({ leagueCode }) {
       // Try to carry forward from the previous week
       const prevWeek = week - 1;
       if (prevWeek >= 1) {
-        get(ref(db, `leagues/${code}/season/lineups/${prevWeek}/${mySlot}`)).then(prevSnap => {
+        get(ref(db, `leagues/${code}/season/lineups/${prevWeek}/${activeSlot}`)).then(prevSnap => {
           if (prevSnap.exists()) {
             const prev = prevSnap.val();
             const prevHasSlots = prev.slotAssignments && Object.keys(prev.slotAssignments).length > 0;
             if (prevHasSlots) {
               // Validate carried-forward assignments are still on the roster
               const validSlots = {};
-              const rosterIds = new Set(myRoster.map(p => String(p.id)));
+              const rosterIds = new Set(activeRoster.map(p => String(p.id)));
               Object.entries(prev.slotAssignments || {}).forEach(([slotId, pid]) => {
                 if (rosterIds.has(String(pid))) validSlots[slotId] = pid;
               });
@@ -387,11 +434,11 @@ export function LineupPage({ leagueCode }) {
               applyLineup(carried);
               const starters = Object.values(validSlots).filter(Boolean);
               update(ref(db), {
-                [`leagues/${code}/season/lineups/${week}/${mySlot}/slotAssignments`]: validSlots,
-                [`leagues/${code}/season/lineups/${week}/${mySlot}/starters`]: starters,
-                [`leagues/${code}/season/lineups/${week}/${mySlot}/captainId`]: capId,
-                [`leagues/${code}/season/lineups/${week}/${mySlot}/vcId`]: vcIdVal,
-                [`leagues/${code}/season/lineups/${week}/${mySlot}/carriedFrom`]: prevWeek,
+                [`leagues/${code}/season/lineups/${week}/${activeSlot}/slotAssignments`]: validSlots,
+                [`leagues/${code}/season/lineups/${week}/${activeSlot}/starters`]: starters,
+                [`leagues/${code}/season/lineups/${week}/${activeSlot}/captainId`]: capId,
+                [`leagues/${code}/season/lineups/${week}/${activeSlot}/vcId`]: vcIdVal,
+                [`leagues/${code}/season/lineups/${week}/${activeSlot}/carriedFrom`]: prevWeek,
               }).catch(() => {});
               return;
             }
@@ -400,11 +447,11 @@ export function LineupPage({ leagueCode }) {
           const filled = autoFill();
           const starters = Object.values(filled.slotAssignments).filter(Boolean);
           update(ref(db), {
-            [`leagues/${code}/season/lineups/${week}/${mySlot}/slotAssignments`]: filled.slotAssignments,
-            [`leagues/${code}/season/lineups/${week}/${mySlot}/starters`]: starters,
-            [`leagues/${code}/season/lineups/${week}/${mySlot}/captainId`]: filled.captainId,
-            [`leagues/${code}/season/lineups/${week}/${mySlot}/vcId`]: filled.vcId,
-            [`leagues/${code}/season/lineups/${week}/${mySlot}/autoFilled`]: true,
+            [`leagues/${code}/season/lineups/${week}/${activeSlot}/slotAssignments`]: filled.slotAssignments,
+            [`leagues/${code}/season/lineups/${week}/${activeSlot}/starters`]: starters,
+            [`leagues/${code}/season/lineups/${week}/${activeSlot}/captainId`]: filled.captainId,
+            [`leagues/${code}/season/lineups/${week}/${activeSlot}/vcId`]: filled.vcId,
+            [`leagues/${code}/season/lineups/${week}/${activeSlot}/autoFilled`]: true,
           }).catch(() => {});
         });
       } else {
@@ -412,22 +459,23 @@ export function LineupPage({ leagueCode }) {
         const filled = autoFill();
         const starters = Object.values(filled.slotAssignments).filter(Boolean);
         update(ref(db), {
-          [`leagues/${code}/season/lineups/${week}/${mySlot}/slotAssignments`]: filled.slotAssignments,
-          [`leagues/${code}/season/lineups/${week}/${mySlot}/starters`]: starters,
-          [`leagues/${code}/season/lineups/${week}/${mySlot}/captainId`]: filled.captainId,
-          [`leagues/${code}/season/lineups/${week}/${mySlot}/vcId`]: filled.vcId,
-          [`leagues/${code}/season/lineups/${week}/${mySlot}/autoFilled`]: true,
+          [`leagues/${code}/season/lineups/${week}/${activeSlot}/slotAssignments`]: filled.slotAssignments,
+          [`leagues/${code}/season/lineups/${week}/${activeSlot}/starters`]: starters,
+          [`leagues/${code}/season/lineups/${week}/${activeSlot}/captainId`]: filled.captainId,
+          [`leagues/${code}/season/lineups/${week}/${activeSlot}/vcId`]: filled.vcId,
+          [`leagues/${code}/season/lineups/${week}/${activeSlot}/autoFilled`]: true,
         }).catch(() => {});
       }
     });
-  }, [leagueCode, mySlot, week, myRoster.length]); // eslint-disable-line
+  }, [leagueCode, activeSlot, week, activeRoster.length, editingTeam]); // eslint-disable-line
 
   // When the host views this page, silently auto-fill any team that has no
   // lineup set for the current week.  Non-hosts never trigger this path.
   useEffect(() => {
     if (!isHost || !room || !leagueCode) return;
     const code = leagueCode.toUpperCase();
-    const teams  = room.teams   || [];
+    // Firebase can return arrays as objects — handle both
+    const teams  = Array.isArray(room.teams) ? room.teams : Object.values(room.teams || {});
     const players = room.players || {};
 
     for (const team of teams) {
@@ -472,7 +520,7 @@ export function LineupPage({ leagueCode }) {
   const assignedIds = useMemo(() => new Set(Object.values(slotAssignments).filter(Boolean)), [slotAssignments]);
 
   // Bench = roster players not assigned to any slot
-  const bench = useMemo(() => myRoster.filter(p => !assignedIds.has(p.id)), [myRoster, assignedIds]);
+  const bench = useMemo(() => activeRoster.filter(p => !assignedIds.has(p.id)), [activeRoster, assignedIds]);
 
   const assignPlayer = useCallback((slotId, playerId) => {
     setSlotAssignments(prev => {
@@ -515,28 +563,33 @@ export function LineupPage({ leagueCode }) {
   const filledCount = SLOT_DEFINITIONS.filter(s => slotAssignments[s.id]).length;
   const isValid = slotErrors.length === 0 && captainId && vcId;
 
-  // Auto-save whenever lineup changes (debounced 1s)
+  // Auto-save whenever lineup changes (debounced 1s) — own team only; host uses explicit Save
   const autoSaveTimer = useRef(null);
   useEffect(() => {
-    if (!leagueCode || !mySlot || isLocked || !Object.keys(slotAssignments).length) return;
+    const ownTeam = !editingTeam || editingTeam === mySlot;
+    if (!leagueCode || !activeSlot || isLocked || !ownTeam || !Object.keys(slotAssignments).length) return;
     clearTimeout(autoSaveTimer.current);
     autoSaveTimer.current = setTimeout(() => {
       const code = leagueCode.toUpperCase();
       const starters = Object.values(slotAssignments).filter(Boolean);
       update(ref(db), {
-        [`leagues/${code}/season/lineups/${week}/${mySlot}/slotAssignments`]: slotAssignments,
-        [`leagues/${code}/season/lineups/${week}/${mySlot}/starters`]: starters,
-        [`leagues/${code}/season/lineups/${week}/${mySlot}/captainId`]: captainId || null,
-        [`leagues/${code}/season/lineups/${week}/${mySlot}/vcId`]: vcId || null,
-        [`leagues/${code}/season/lineups/${week}/${mySlot}/autoFilled`]: false,
+        [`leagues/${code}/season/lineups/${week}/${activeSlot}/slotAssignments`]: slotAssignments,
+        [`leagues/${code}/season/lineups/${week}/${activeSlot}/starters`]: starters,
+        [`leagues/${code}/season/lineups/${week}/${activeSlot}/captainId`]: captainId || null,
+        [`leagues/${code}/season/lineups/${week}/${activeSlot}/vcId`]: vcId || null,
+        [`leagues/${code}/season/lineups/${week}/${activeSlot}/autoFilled`]: false,
       }).then(() => setSaveStatus("✓ Auto-saved")).catch(() => {});
     }, 1000);
     return () => clearTimeout(autoSaveTimer.current);
   }, [slotAssignments, captainId, vcId]); // eslint-disable-line
 
+  const isEditingOtherTeam = !!(editingTeam && editingTeam !== mySlot);
+  // Hosts can always save (even locked) when managing another team's lineup
+  const effectiveLocked = isEditingOtherTeam ? false : isLocked;
+
   const saveLineup = async () => {
-    if (!leagueCode || !mySlot) return;
-    if (isLocked) { setSaveStatus("Lineup is locked — week has started."); return; }
+    if (!leagueCode || !activeSlot) return;
+    if (effectiveLocked) { setSaveStatus("Lineup is locked — week has started."); return; }
     if (slotErrors.length > 0) { setSaveStatus(`Fill all ${slotErrors.length} empty/invalid slots.`); return; }
     if (!captainId) { setSaveStatus("Pick a Captain (C)."); return; }
     if (!vcId)      { setSaveStatus("Pick a Vice-Captain (V)."); return; }
@@ -547,13 +600,14 @@ export function LineupPage({ leagueCode }) {
     const starters = Object.values(slotAssignments).filter(Boolean);
     try {
       await update(ref(db), {
-        [`leagues/${code}/season/lineups/${week}/${mySlot}/slotAssignments`]: slotAssignments,
-        [`leagues/${code}/season/lineups/${week}/${mySlot}/starters`]: starters,
-        [`leagues/${code}/season/lineups/${week}/${mySlot}/captainId`]: captainId,
-        [`leagues/${code}/season/lineups/${week}/${mySlot}/vcId`]: vcId,
-        [`leagues/${code}/season/lineups/${week}/${mySlot}/lockedAt`]: Date.now(),
+        [`leagues/${code}/season/lineups/${week}/${activeSlot}/slotAssignments`]: slotAssignments,
+        [`leagues/${code}/season/lineups/${week}/${activeSlot}/starters`]: starters,
+        [`leagues/${code}/season/lineups/${week}/${activeSlot}/captainId`]: captainId,
+        [`leagues/${code}/season/lineups/${week}/${activeSlot}/vcId`]: vcId,
+        [`leagues/${code}/season/lineups/${week}/${activeSlot}/lockedAt`]: Date.now(),
+        ...(isEditingOtherTeam ? { [`leagues/${code}/season/lineups/${week}/${activeSlot}/hostEdited`]: true } : {}),
       });
-      setSaveStatus("✓ Lineup saved!");
+      setSaveStatus(isEditingOtherTeam ? `✓ Saved ${editingTeam}'s lineup!` : "✓ Lineup saved!");
     } catch (e) {
       setSaveStatus("Save failed: " + (e?.message || "unknown"));
     } finally {
@@ -579,6 +633,44 @@ export function LineupPage({ leagueCode }) {
 
   return (
     <div>
+      {/* Host: team picker */}
+      {isHost && allTeams.length > 0 && (
+        <div className="panel" style={{ marginBottom: 8, padding: "10px 14px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--gold)", letterSpacing: "0.06em", flexShrink: 0 }}>
+              HOST — Edit lineup for:
+            </span>
+            {allTeams.map(team => {
+              const isActive = activeSlot === team.name;
+              const isOwn = team.name === mySlot;
+              return (
+                <button key={team.name} className="mini"
+                  onClick={() => setEditingTeam(isOwn ? null : team.name)}
+                  style={{
+                    fontWeight: isActive ? 700 : 400,
+                    color: isActive ? "var(--gold)" : "var(--text-dim)",
+                    borderColor: isActive ? "var(--gold)" : "var(--border)",
+                    background: isActive ? "rgba(245,166,35,0.08)" : "transparent",
+                    fontSize: 11, padding: "3px 9px",
+                  }}>
+                  {team.name}{isOwn ? " (you)" : ""}
+                </button>
+              );
+            })}
+          </div>
+          {isEditingOtherTeam && (
+            <div style={{ marginTop: 6, fontSize: 11, color: "var(--text-muted)" }}>
+              Editing <strong style={{ color: "var(--gold)" }}>{editingTeam}</strong>'s lineup.
+              Lock is bypassed for host overrides.{" "}
+              <button className="mini" onClick={() => setEditingTeam(null)}
+                style={{ fontSize: 10, padding: "2px 7px", color: "var(--text-dim)" }}>
+                ← Back to my lineup
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Deadline card — always visible */}
       <div className="lineup-deadline-card" style={{
         borderColor: isLocked ? "rgba(248,113,113,0.35)"
@@ -658,7 +750,9 @@ export function LineupPage({ leagueCode }) {
       {/* ESPN-style action bar */}
       <div className="action-bar">
         <div className="week-nav">
-          <span className="label" style={{ marginRight: 4 }}>Set Lineup:</span>
+          <span className="label" style={{ marginRight: 4 }}>
+            {isEditingOtherTeam ? `${editingTeam} — Wk:` : "Set Lineup:"}
+          </span>
           {Array.from({ length: 12 }, (_, i) => i + 1).map(w => (
             <button key={w} className="mini" onClick={() => setWeek(w)}
               style={{ fontWeight: w === week ? 700 : 400, color: w === week ? "var(--gold)" : "var(--text-dim)", borderColor: w === week ? "var(--gold)" : "var(--border)", fontSize: 11, padding: "3px 8px" }}>
@@ -675,8 +769,11 @@ export function LineupPage({ leagueCode }) {
             {" · "}
             {vcId ? <span style={{ color: "var(--blue)" }}>VC ✓</span> : <span style={{ color: "var(--red)" }}>No VC</span>}
           </span>
-          <button className="primary" onClick={saveLineup} disabled={saving || isLocked} style={{ padding: "6px 16px" }}>
-            {saving ? "Saving…" : isLocked ? "🔒 Locked" : "Save Lineup"}
+          <button className="primary" onClick={saveLineup} disabled={saving || effectiveLocked} style={{ padding: "6px 16px" }}>
+            {saving ? "Saving…"
+              : effectiveLocked && !isEditingOtherTeam ? "🔒 Locked"
+              : isEditingOtherTeam ? `Save ${editingTeam}`
+              : "Save Lineup"}
           </button>
         </div>
       </div>
@@ -744,7 +841,7 @@ export function LineupPage({ leagueCode }) {
 
                   {/* C / VC buttons */}
                   <td style={{ textAlign: "center" }}>
-                    {player && !isLocked && (
+                    {player && !effectiveLocked && (
                       <div style={{ display: "flex", gap: 3, justifyContent: "center" }}>
                         <button onClick={() => handleCaptain(pid)} type="button"
                           style={{ width: 22, height: 22, padding: 0, fontSize: 9, fontWeight: 900, borderRadius: 11,
@@ -756,7 +853,7 @@ export function LineupPage({ leagueCode }) {
                             border: `1px solid ${isVc ? "var(--blue)" : "var(--border)"}` }}>V</button>
                       </div>
                     )}
-                    {(isCapt || isVc) && isLocked && (
+                    {(isCapt || isVc) && effectiveLocked && (
                       <span style={{ fontSize: 11, fontWeight: 800, color: isCapt ? "var(--gold)" : "var(--blue)" }}>
                         {isCapt ? "C" : "VC"}
                       </span>
@@ -780,7 +877,7 @@ export function LineupPage({ leagueCode }) {
 
                   {/* Action */}
                   <td style={{ textAlign: "right" }}>
-                    {!isLocked && (
+                    {!effectiveLocked && (
                       player ? (
                         <div style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
                           <SlotDropdown slotDef={slotDef} current={player} eligibleBench={eligibleBench} onAssign={assignPlayer} />
