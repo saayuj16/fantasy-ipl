@@ -514,7 +514,7 @@ export function LineupPage({ leagueCode }) {
         }).catch(() => {});
       });
     }
-  }, [isHost, leagueCode, week, room?.teams?.length]); // eslint-disable-line
+  }, [isHost, leagueCode, week, Object.keys(room?.teams || {}).length]); // eslint-disable-line
 
   // Players currently in a slot
   const assignedIds = useMemo(() => new Set(Object.values(slotAssignments).filter(Boolean)), [slotAssignments]);
@@ -567,7 +567,7 @@ export function LineupPage({ leagueCode }) {
   const autoSaveTimer = useRef(null);
   useEffect(() => {
     const ownTeam = !editingTeam || editingTeam === mySlot;
-    if (!leagueCode || !activeSlot || isLocked || !ownTeam || !Object.keys(slotAssignments).length) return;
+    if (!leagueCode || !activeSlot || effectiveLocked || !ownTeam || !Object.keys(slotAssignments).length) return;
     clearTimeout(autoSaveTimer.current);
     autoSaveTimer.current = setTimeout(() => {
       const code = leagueCode.toUpperCase();
@@ -584,8 +584,8 @@ export function LineupPage({ leagueCode }) {
   }, [slotAssignments, captainId, vcId]); // eslint-disable-line
 
   const isEditingOtherTeam = !!(editingTeam && editingTeam !== mySlot);
-  // Hosts can always save (even locked) when managing another team's lineup
-  const effectiveLocked = isEditingOtherTeam ? false : isLocked;
+  // Hosts bypass the lock for all edits (own team or others) — commissioner power
+  const effectiveLocked = isHost ? false : isLocked;
 
   const saveLineup = async () => {
     if (!leagueCode || !activeSlot) return;
@@ -614,6 +614,29 @@ export function LineupPage({ leagueCode }) {
       setSaving(false);
     }
   };
+
+  const loadPrevWeek = useCallback(async () => {
+    if (!leagueCode || !activeSlot || week <= 1) return;
+    const code = leagueCode.toUpperCase();
+    const snap = await get(ref(db, `leagues/${code}/season/lineups/${week - 1}/${activeSlot}`));
+    if (!snap.exists()) { setSaveStatus("No lineup found for previous week."); return; }
+    const prev = snap.val();
+    if (!prev.slotAssignments || !Object.keys(prev.slotAssignments).length) {
+      setSaveStatus("Previous week had no lineup set.");
+      return;
+    }
+    const rosterIds = new Set(activeRoster.map(p => String(p.id)));
+    const validSlots = {};
+    Object.entries(prev.slotAssignments).forEach(([slotId, pid]) => {
+      if (rosterIds.has(String(pid))) validSlots[slotId] = pid;
+    });
+    const capId   = rosterIds.has(String(prev.captainId)) ? prev.captainId : null;
+    const vcIdVal = rosterIds.has(String(prev.vcId))      ? prev.vcId      : null;
+    setSlotAssignments(validSlots);
+    setCaptainId(capId   ? String(capId)   : null);
+    setVcId(vcIdVal ? String(vcIdVal) : null);
+    setSaveStatus("Wk " + (week - 1) + " lineup loaded — save to confirm");
+  }, [leagueCode, activeSlot, week, activeRoster]); // eslint-disable-line
 
   if (!mySlot) {
     return (
@@ -760,8 +783,8 @@ export function LineupPage({ leagueCode }) {
             </button>
           ))}
         </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          {saveStatus && <span style={{ fontSize: 12, color: saveStatus.startsWith("✓") ? "var(--green)" : "var(--red)" }}>{saveStatus}</span>}
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          {saveStatus && <span style={{ fontSize: 12, color: saveStatus.startsWith("✓") || saveStatus.startsWith("Wk") ? "var(--green)" : "var(--red)" }}>{saveStatus}</span>}
           <span style={{ fontSize: 12, color: "var(--text-dim)" }}>
             {filledCount}/11 filled
             {" · "}
@@ -769,9 +792,14 @@ export function LineupPage({ leagueCode }) {
             {" · "}
             {vcId ? <span style={{ color: "var(--blue)" }}>VC ✓</span> : <span style={{ color: "var(--red)" }}>No VC</span>}
           </span>
-          <button className="primary" onClick={saveLineup} disabled={saving || effectiveLocked} style={{ padding: "6px 16px" }}>
+          {week > 1 && (
+            <button className="mini" onClick={loadPrevWeek} type="button"
+              style={{ fontSize: 11, padding: "4px 10px", color: "var(--text-dim)", borderColor: "var(--border)" }}>
+              ← Prev week
+            </button>
+          )}
+          <button className="primary" onClick={saveLineup} disabled={saving} style={{ padding: "6px 16px" }}>
             {saving ? "Saving…"
-              : effectiveLocked && !isEditingOtherTeam ? "🔒 Locked"
               : isEditingOtherTeam ? `Save ${editingTeam}`
               : "Save Lineup"}
           </button>
