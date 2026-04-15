@@ -131,9 +131,16 @@ export function parseScorecardToStats(scorecard) {
       stats[k].bat.out = !!howOut && !howOut.includes("not out") && !howOut.includes("batting") && !howOut.includes("dnb");
 
       if (howOut.includes("c ") || howOut.startsWith("caught")) {
-        const fielder = howOut.replace(/^c\s+/, "").replace(/\s+b\s+\w.*/, "").trim();
-        const fk = ensure(fielder);
-        if (fk) stats[fk].fld.catches++;
+        // "c & b {bowler}" = caught-and-bowled: fielder IS the bowler
+        if (howOut.startsWith("c & b ") || howOut.startsWith("c and b ")) {
+          const bowlerName = howOut.replace(/^c\s*(?:&|and)\s*b\s+/, "").trim();
+          const fk = ensure(bowlerName);
+          if (fk) stats[fk].fld.catches++;
+        } else {
+          const fielder = howOut.replace(/^c\s+/, "").replace(/\s+b\s+\w.*/, "").trim();
+          const fk = ensure(fielder);
+          if (fk) stats[fk].fld.catches++;
+        }
       }
       if (howOut.includes("st ")) {
         const fielder = howOut.replace(/^st\s+/, "").replace(/\s+b\s+\w.*/, "").trim();
