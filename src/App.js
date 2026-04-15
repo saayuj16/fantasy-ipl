@@ -425,6 +425,7 @@ export default function App() {
   const [user,              setUser]              = useState(null);
   const [activeLeagueCode,  setActiveLeagueCode]  = useState("");
   const [tab,               setTab]               = useState("matchup");
+  const [lineupEditTeam,    setLineupEditTeam]    = useState(null);
   const [leagueData,        setLeagueData]        = useState(null);
   const [roomData,          setRoomData]          = useState(null);
   const [copied,            setCopied]            = useState(false);
@@ -562,8 +563,8 @@ export default function App() {
 
       {tab === "draft"     && !isDraftOver && <DraftPage      leagueCode={normalizedCode} />}
       {tab === "draft"     &&  isDraftOver && <DraftRecapPage leagueCode={normalizedCode} room={roomData} league={leagueData} />}
-      {tab === "matchup"   && <MatchupPage    leagueCode={normalizedCode} />}
-      {tab === "lineup"    && <LineupPage     leagueCode={normalizedCode} />}
+      {tab === "matchup"   && <MatchupPage    leagueCode={normalizedCode} onEditLineup={(team) => { setLineupEditTeam(team); setTab("lineup"); }} />}
+      {tab === "lineup"    && <LineupPage     leagueCode={normalizedCode} initialEditTeam={lineupEditTeam} onMount={() => setLineupEditTeam(null)} />}
       {tab === "players"   && <PlayersPage    league={leagueData} room={roomData} />}
       {tab === "waiver"    && <WaiverPage     leagueCode={normalizedCode} />}
       {tab === "trades"    && <TradePage      leagueCode={normalizedCode} />}
