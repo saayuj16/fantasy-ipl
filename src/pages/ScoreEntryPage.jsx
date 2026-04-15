@@ -532,14 +532,19 @@ export function ScoreEntryPage({ leagueCode }) {
       matchStats[pid] = matchStats[pid] ? mergeMatchStat(matchStats[pid], incoming) : incoming;
     }
     // Validate the scorecard belongs to this fixture.
-    // pushAllScores already filters out players whose IPL team isn't in the fixture,
-    // so stray name-matches from a third team are harmless noise.
-    // Only hard-fail if NEITHER expected team has any matched players at all —
-    // that means the scorecard is genuinely for a completely different match.
+    // Require ≥2 matched players from EACH of the two expected teams.
+    // A single overlapping team (e.g. SRH appears in both M17 and M21) is not
+    // sufficient — the wrong scorecard still passes if we only check one team.
     const expected = new Set([fixture.home, fixture.away]);
-    const expectedFound = [...teamsFound].filter(t => expected.has(t));
-    if (expectedFound.length === 0 && teamsFound.size > 0) {
-      throw new Error(`Wrong scorecard: found ${[...teamsFound].join("/")} but M${fixture.match} is ${fixture.home} vs ${fixture.away}. Check the Cricbuzz ID.`);
+    const perTeam = {};
+    for (const pid of Object.keys(matchStats)) {
+      const t = PLAYER_IPL_TEAM[pid] || "";
+      if (expected.has(t)) perTeam[t] = (perTeam[t] || 0) + 1;
+    }
+    const bothTeamsPresent = [...expected].every(t => (perTeam[t] || 0) >= 2);
+    if (!bothTeamsPresent && Object.keys(matchStats).length > 0) {
+      const foundSummary = [...expected].map(t => `${t}:${perTeam[t] || 0}`).join(", ");
+      throw new Error(`Wrong scorecard for M${fixture.match} (${fixture.home} vs ${fixture.away}): need ≥2 players per team, got [${foundSummary}]. Check Cricbuzz ID.`);
     }
     if (!Object.keys(matchStats).length) {
       throw new Error("0 players matched from scorecard");
@@ -771,11 +776,19 @@ export function ScoreEntryPage({ leagueCode }) {
     try {
       // Load latest saved IDs from Firebase (onValue may lag, so re-fetch)
       const savedSnap = await get(ref(db, `leagues/${code}/config/matchIds`));
-      const idMap = { ...(savedSnap.val() || {}) };
+      const savedIdMap = savedSnap.val() || {};
+      const idMap = { ...savedIdMap };
 
       // Load which fixtures have already been successfully synced
       const syncedSnap = await get(ref(db, `leagues/${code}/config/syncedMatches`));
       const syncedMatches = { ...(syncedSnap.val() || {}) };
+
+      // First-run initialization: if syncedMatches is empty but we already have
+      // saved IDs, those fixtures were synced before this tracking was introduced.
+      // Pre-populate so the cron never re-processes historical completed fixtures.
+      if (!forceAll && Object.keys(syncedMatches).length === 0 && Object.keys(savedIdMap).length > 0) {
+        Object.keys(savedIdMap).forEach(matchNum => { syncedMatches[matchNum] = -1; });
+      }
 
       // Fetch API match list and fill in any gaps in the saved ID map.
       // Pre-seed apiMappedIndices with fixtures already in idMap so the
