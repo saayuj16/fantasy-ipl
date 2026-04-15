@@ -759,9 +759,10 @@ export function ScoreEntryPage({ leagueCode }) {
   // ── Full-season sync ───────────────────────────────────────────
   // Strategy:
   //  1. Fetch live + recent from API and update the persisted ID map
-  //  2. Walk ALL completed fixtures from our schedule (by date)
-  //  3. Sync any fixture we have a Cricbuzz ID for; report those we don't
-  const syncFullSeason = useCallback(async () => {
+  //  2. Walk only NEW completed fixtures (not already synced) — avoids
+  //     re-processing old weeks which corrupts the current week's stats
+  //  3. forceAll=true re-syncs everything (host "Force Resync" button)
+  const syncFullSeason = useCallback(async (forceAll = false) => {
     if (!leagueCode) return;
     const code = leagueCode.toUpperCase();
     setSyncProgress({ done: 0, total: 0, msg: "Discovering match IDs from Cricbuzz API…" });
@@ -772,19 +773,25 @@ export function ScoreEntryPage({ leagueCode }) {
       const savedSnap = await get(ref(db, `leagues/${code}/config/matchIds`));
       const idMap = { ...(savedSnap.val() || {}) };
 
+      // Load which fixtures have already been successfully synced
+      const syncedSnap = await get(ref(db, `leagues/${code}/config/syncedMatches`));
+      const syncedMatches = { ...(syncedSnap.val() || {}) };
+
       // Fetch API match list and fill in any gaps in the saved ID map.
       // Pre-seed apiMappedIndices with fixtures already in idMap so the
-      // discovery loop never overwrites a correct saved ID — without this,
-      // running Sync All a second time could swap IDs for teams that meet
-      // twice (API returns most-recent first → earliest slot gets wrong ID).
+      // discovery loop never overwrites a correct saved ID.
+      // Also pre-seed knownCricbuzzIds so the same Cricbuzz ID is never
+      // assigned to two different fixtures (handles teams that play twice).
       const apiMatches = await fetchAllIplMatches();
       const apiMappedIndices = new Set(
         Object.keys(idMap)
           .map(matchNum => IPL_2026_MATCHES.findIndex(f => f.match === Number(matchNum)))
           .filter(i => i >= 0)
       );
+      const knownCricbuzzIds = new Set(Object.values(idMap).map(String));
       for (const m of apiMatches) {
         if (!m.matchId) continue;
+        if (knownCricbuzzIds.has(String(m.matchId))) continue; // already assigned to a fixture
         const t1 = m.team1?.teamSName || "", t2 = m.team2?.teamSName || "";
         const fixtureIdx = IPL_2026_MATCHES.findIndex((f, idx) =>
           !apiMappedIndices.has(idx) &&
@@ -792,6 +799,7 @@ export function ScoreEntryPage({ leagueCode }) {
         );
         if (fixtureIdx >= 0) {
           apiMappedIndices.add(fixtureIdx);
+          knownCricbuzzIds.add(String(m.matchId));
           idMap[String(IPL_2026_MATCHES[fixtureIdx].match)] = String(m.matchId);
         }
       }
@@ -805,25 +813,34 @@ export function ScoreEntryPage({ leagueCode }) {
       const withId    = completed.filter(f => idMap[String(f.match)]);
       const missing   = completed.filter(f => !idMap[String(f.match)]);
 
-      if (!withId.length) {
-        setSyncProgress({ done: 0, total: 0,
-          msg: `⚠ No Cricbuzz IDs found for any of the ${completed.length} completed fixtures. Paste IDs in the panel below.` });
+      // Skip fixtures already synced (unless force-resync requested)
+      const toSync = forceAll
+        ? withId
+        : withId.filter(f => !syncedMatches[String(f.match)]);
+      const skippedCount = withId.length - toSync.length;
+
+      if (!toSync.length && !forceAll) {
+        const msg = withId.length > 0
+          ? `✓ All ${withId.length} fixtures already synced.${missing.length ? ` ${missing.length} have no ID.` : ""} Use Force Resync to re-process.`
+          : `⚠ No Cricbuzz IDs found for any of the ${completed.length} completed fixtures.`;
+        setSyncProgress({ done: 0, total: 0, msg });
         return;
       }
 
-      setSyncProgress({ done: 0, total: withId.length, msg: `Syncing ${withId.length} fixtures…` });
+      setSyncProgress({ done: 0, total: toSync.length, msg: `Syncing ${toSync.length} fixture${toSync.length !== 1 ? "s" : ""}${skippedCount ? ` (${skippedCount} already up to date)` : ""}…` });
 
       let synced = 0, errors = 0;
       const results = [];
 
-      for (let i = 0; i < withId.length; i++) {
-        const fixture = withId[i];
+      for (let i = 0; i < toSync.length; i++) {
+        const fixture = toSync[i];
         const cricbuzzId = idMap[String(fixture.match)];
-        setSyncProgress({ done: i, total: withId.length,
-          msg: `[${i + 1}/${withId.length}] M${fixture.match}: ${fixture.home} vs ${fixture.away}` });
+        setSyncProgress({ done: i, total: toSync.length,
+          msg: `[${i + 1}/${toSync.length}] M${fixture.match}: ${fixture.home} vs ${fixture.away}` });
         try {
           await syncOneFixture(fixture, cricbuzzId);
           synced++;
+          syncedMatches[String(fixture.match)] = Date.now(); // mark as successfully synced
           results.push({ id: cricbuzzId, status: "ok",
             msg: `M${fixture.match}: ${fixture.home} vs ${fixture.away}` });
         } catch (e) {
@@ -834,19 +851,22 @@ export function ScoreEntryPage({ leagueCode }) {
         await new Promise(r => setTimeout(r, 700));
       }
 
+      // Persist which fixtures are now successfully synced
+      await update(ref(db), { [`leagues/${code}/config/syncedMatches`]: syncedMatches });
+
       if (missing.length) {
         results.push({ id: "—", status: "skip",
           msg: `${missing.length} fixture${missing.length > 1 ? "s" : ""} have no ID yet: ${missing.map(f => `M${f.match}`).join(", ")} — paste below` });
       }
 
       // Purge any stale player entries left over from old bad syncs
-      setSyncProgress({ done: withId.length, total: withId.length, msg: "Cleaning up stale data…" });
+      setSyncProgress({ done: toSync.length, total: toSync.length, msg: "Cleaning up stale data…" });
       let purged = 0;
       try { purged = await purgeStaleStats(); } catch (_) {}
 
       setBulkResults(results);
-      setSyncProgress({ done: withId.length, total: withId.length,
-        msg: `✓ Sync complete — ${synced} synced${errors ? `, ${errors} errors (see log below)` : ""}${missing.length ? ` · ${missing.length} missing IDs` : ""}${purged > 0 ? ` · ${purged} stale entries removed` : ""}` });
+      setSyncProgress({ done: toSync.length, total: toSync.length,
+        msg: `✓ Sync complete — ${synced} synced${skippedCount ? `, ${skippedCount} skipped (up to date)` : ""}${errors ? `, ${errors} errors` : ""}${missing.length ? ` · ${missing.length} missing IDs` : ""}${purged > 0 ? ` · ${purged} stale entries removed` : ""}` });
       setLastPoll(new Date());
     } catch (e) {
       setSyncProgress(p => ({ ...(p || {}), msg: `✗ Sync failed: ${e.message}` }));
@@ -1009,11 +1029,17 @@ export function ScoreEntryPage({ leagueCode }) {
                   <button className="danger" onClick={stopPolling} type="button">■ Stop</button>
                 )}
 
-                <button className="secondary" onClick={syncFullSeason}
+                <button className="secondary" onClick={() => syncFullSeason(false)}
                   disabled={!liveMatches.length || syncProgress?.msg?.startsWith("[")}
                   type="button" style={{ whiteSpace: "nowrap" }}
-                  title="Fetch scorecards for every completed match this season">
-                  ⟳ Sync All
+                  title="Fetch scorecards for new/unsynced fixtures only">
+                  ⟳ Sync New
+                </button>
+                <button className="secondary" onClick={() => syncFullSeason(true)}
+                  disabled={!liveMatches.length || syncProgress?.msg?.startsWith("[")}
+                  type="button" style={{ whiteSpace: "nowrap", color: "var(--red)", borderColor: "rgba(248,113,113,0.4)" }}
+                  title="Re-sync ALL completed fixtures from scratch (clears and re-applies everything)">
+                  ⟳ Force Resync All
                 </button>
               </div>
 
