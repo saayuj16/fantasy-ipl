@@ -57,6 +57,40 @@ const EMPTY_STAT = () => ({
 
 function n(v) { const x = parseFloat(v); return isNaN(x) ? 0 : x; }
 
+// When parseScorecardToStats returns multiple entries that matchPlayerName maps
+// to the SAME player ID, the second write would silently overwrite the first.
+// Example: "D Padikkal" (batting entry, runs=50) and "padikkal" (fielding-credit
+// entry extracted from a dismissal string, runs=0 but catches=2) both resolve to
+// Padikkal's player ID.  Without the merge, the catches entry lands last and
+// wipes the batting stats → 16 pts instead of the correct 73.
+//
+// Fix: merge bat/bowl by taking max of each field (fielding-credit entries are all
+// zeros); merge fld by summing (a player can earn credits from multiple dismissals).
+function mergeMatchStat(a, b) {
+  return {
+    bat: {
+      runs:  Math.max(a.bat.runs  ?? 0, b.bat.runs  ?? 0),
+      balls: Math.max(a.bat.balls ?? 0, b.bat.balls ?? 0),
+      fours: Math.max(a.bat.fours ?? 0, b.bat.fours ?? 0),
+      sixes: Math.max(a.bat.sixes ?? 0, b.bat.sixes ?? 0),
+      out:   !!(a.bat.out || b.bat.out),
+    },
+    bowl: {
+      overs:   Math.max(a.bowl.overs   ?? 0, b.bowl.overs   ?? 0),
+      runs:    Math.max(a.bowl.runs    ?? 0, b.bowl.runs    ?? 0),
+      wkts:    Math.max(a.bowl.wkts    ?? 0, b.bowl.wkts    ?? 0),
+      maidens: Math.max(a.bowl.maidens ?? 0, b.bowl.maidens ?? 0),
+      dots:    Math.max(a.bowl.dots    ?? 0, b.bowl.dots    ?? 0),
+    },
+    fld: {
+      catches:      (a.fld.catches      ?? 0) + (b.fld.catches      ?? 0),
+      stumpings:    (a.fld.stumpings    ?? 0) + (b.fld.stumpings    ?? 0),
+      runoutDirect: (a.fld.runoutDirect ?? 0) + (b.fld.runoutDirect ?? 0),
+      runoutAssist: (a.fld.runoutAssist ?? 0) + (b.fld.runoutAssist ?? 0),
+    },
+  };
+}
+
 function StatInput({ value, onChange, width = 52 }) {
   return (
     <input type="number" value={value} onChange={e => onChange(e.target.value)} min={0}
@@ -392,11 +426,13 @@ export function ScoreEntryPage({ leagueCode }) {
           const player = matchPlayerName(apiName, allPlayers);
           if (!player) continue;
           matched++;
-          updatedStats[String(player.id)] = {
+          const pid = String(player.id);
+          const incoming = {
             bat:  { runs: stat.bat.runs, balls: stat.bat.balls, fours: stat.bat.fours, sixes: stat.bat.sixes, out: stat.bat.out },
             bowl: { overs: stat.bowl.overs, runs: stat.bowl.runs, wkts: stat.bowl.wkts, maidens: stat.bowl.maidens, dots: stat.bowl.dots },
             fld:  { catches: stat.fld.catches, stumpings: stat.fld.stumpings, runoutDirect: stat.fld.runoutDirect, runoutAssist: stat.fld.runoutAssist },
           };
+          updatedStats[pid] = updatedStats[pid] ? mergeMatchStat(updatedStats[pid], incoming) : incoming;
         }
         setStats(updatedStats);
         setApiStatus("live");
@@ -443,11 +479,13 @@ export function ScoreEntryPage({ leagueCode }) {
         const player = matchPlayerName(apiName, allPlayers);
         if (!player) continue;
         matched++;
-        updatedStats[String(player.id)] = {
+        const pid = String(player.id);
+        const incoming = {
           bat:  { runs: stat.bat.runs, balls: stat.bat.balls, fours: stat.bat.fours, sixes: stat.bat.sixes, out: stat.bat.out },
           bowl: { overs: stat.bowl.overs, runs: stat.bowl.runs, wkts: stat.bowl.wkts, maidens: stat.bowl.maidens, dots: stat.bowl.dots },
           fld:  { catches: stat.fld.catches, stumpings: stat.fld.stumpings, runoutDirect: stat.fld.runoutDirect, runoutAssist: stat.fld.runoutAssist },
         };
+        updatedStats[pid] = updatedStats[pid] ? mergeMatchStat(updatedStats[pid], incoming) : incoming;
       }
       setStats(updatedStats);
       setApiStatus("live");
@@ -483,13 +521,15 @@ export function ScoreEntryPage({ leagueCode }) {
     for (const [apiName, stat] of Object.entries(apiStats)) {
       const player = matchPlayerName(apiName, allPlayers);
       if (!player) continue;
-      const t = PLAYER_IPL_TEAM[String(player.id)] || "";
+      const pid = String(player.id);
+      const t = PLAYER_IPL_TEAM[pid] || "";
       if (t) teamsFound.add(t);
-      matchStats[String(player.id)] = {
+      const incoming = {
         bat:  { runs: stat.bat.runs,  balls: stat.bat.balls,  fours: stat.bat.fours,  sixes: stat.bat.sixes,  out: stat.bat.out  },
         bowl: { overs: stat.bowl.overs, runs: stat.bowl.runs, wkts: stat.bowl.wkts, maidens: stat.bowl.maidens, dots: stat.bowl.dots },
         fld:  { catches: stat.fld.catches, stumpings: stat.fld.stumpings, runoutDirect: stat.fld.runoutDirect, runoutAssist: stat.fld.runoutAssist },
       };
+      matchStats[pid] = matchStats[pid] ? mergeMatchStat(matchStats[pid], incoming) : incoming;
     }
     // Validate the scorecard belongs to this fixture.
     // pushAllScores already filters out players whose IPL team isn't in the fixture,
@@ -555,13 +595,17 @@ export function ScoreEntryPage({ leagueCode }) {
         for (const [apiName, stat] of Object.entries(apiStats)) {
           const player = matchPlayerName(apiName, allPlayers);
           if (!player) continue;
-          const t = PLAYER_IPL_TEAM[String(player.id)] || "";
-          if (t) teamCounts[t] = (teamCounts[t] || 0) + 1;
-          matchStats[String(player.id)] = {
+          const pid = String(player.id);
+          const t = PLAYER_IPL_TEAM[pid] || "";
+          // Only count each player once toward team detection (avoid double-counting
+          // when the same player appears under two name forms in the scorecard).
+          if (t && !matchStats[pid]) teamCounts[t] = (teamCounts[t] || 0) + 1;
+          const incoming = {
             bat:  { runs: stat.bat.runs,  balls: stat.bat.balls,  fours: stat.bat.fours,  sixes: stat.bat.sixes,  out: stat.bat.out  },
             bowl: { overs: stat.bowl.overs, runs: stat.bowl.runs, wkts: stat.bowl.wkts, maidens: stat.bowl.maidens, dots: stat.bowl.dots },
             fld:  { catches: stat.fld.catches, stumpings: stat.fld.stumpings, runoutDirect: stat.fld.runoutDirect, runoutAssist: stat.fld.runoutAssist },
           };
+          matchStats[pid] = matchStats[pid] ? mergeMatchStat(matchStats[pid], incoming) : incoming;
         }
 
         // Pick top-2 teams by matched player count
