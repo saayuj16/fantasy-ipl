@@ -676,11 +676,17 @@ export function ScoreEntryPage({ leagueCode }) {
     const savedSnap = await get(ref(db, `leagues/${code}/config/matchIds`));
     const idMap = savedSnap.val() || {};
 
-    // Build: IPL team → Set<fantasy week> that have a synced fixture
+    // Build: IPL team → Set<fantasy week> that have a COMPLETED synced fixture.
+    // Only count fixtures whose scheduled time has passed — upcoming matches
+    // have IDs in the map (from API discovery) but haven't been played yet,
+    // so player data for those team-weeks shouldn't exist and stale entries
+    // from old bad syncs must be purged.
+    const nowPurge = Date.now();
     const syncedTeamWeeks = {};
     for (const matchNum of Object.keys(idMap)) {
       const fixture = IPL_2026_MATCHES.find(f => f.match === Number(matchNum));
       if (!fixture) continue;
+      if (fixture.time >= nowPurge) continue; // not yet played — skip
       for (const [team, gameRound] of [[fixture.home, fixture.homeGame], [fixture.away, fixture.awayGame]]) {
         const w = gameRoundToFantasyWeek(gameRound);
         if (!syncedTeamWeeks[team]) syncedTeamWeeks[team] = new Set();
@@ -791,11 +797,36 @@ export function ScoreEntryPage({ leagueCode }) {
       }
 
       // Fetch API match list and fill in any gaps in the saved ID map.
-      // Pre-seed apiMappedIndices with fixtures already in idMap so the
+      const apiMatches = await fetchAllIplMatches();
+
+      // Validate saved IDs against the live API response.
+      // If an ID appears in the API for DIFFERENT teams than its stored fixture,
+      // the saved ID is stale or wrong (e.g. a duplicate from before the
+      // knownCricbuzzIds guard was added) — evict it so discovery can re-assign.
+      // If the ID isn't in the current API response at all (old completed match),
+      // we trust the saved value and keep it.
+      const apiMatchById = new Map(
+        apiMatches.filter(m => m.matchId).map(m => [String(m.matchId), m])
+      );
+      for (const [matchNum, cricId] of Object.entries(idMap)) {
+        const fixture = IPL_2026_MATCHES.find(f => f.match === Number(matchNum));
+        if (!fixture) { delete idMap[matchNum]; continue; }
+        const apiMatch = apiMatchById.get(String(cricId));
+        if (apiMatch) {
+          const t1 = apiMatch.team1?.teamSName || "";
+          const t2 = apiMatch.team2?.teamSName || "";
+          const teamsMatch = (t1 === fixture.home && t2 === fixture.away) ||
+                             (t1 === fixture.away && t2 === fixture.home);
+          if (!teamsMatch) {
+            delete idMap[matchNum]; // API shows this ID for wrong teams → evict
+          }
+        }
+      }
+
+      // Pre-seed apiMappedIndices with fixtures still in validated idMap so the
       // discovery loop never overwrites a correct saved ID.
       // Also pre-seed knownCricbuzzIds so the same Cricbuzz ID is never
       // assigned to two different fixtures (handles teams that play twice).
-      const apiMatches = await fetchAllIplMatches();
       const apiMappedIndices = new Set(
         Object.keys(idMap)
           .map(matchNum => IPL_2026_MATCHES.findIndex(f => f.match === Number(matchNum)))
