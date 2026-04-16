@@ -621,21 +621,51 @@ export function LineupPage({ leagueCode }) {
     const snap = await get(ref(db, `leagues/${code}/season/lineups/${week - 1}/${activeSlot}`));
     if (!snap.exists()) { setSaveStatus("No lineup found for previous week."); return; }
     const prev = snap.val();
-    if (!prev.slotAssignments || !Object.keys(prev.slotAssignments).length) {
+    const rosterIds = new Set(activeRoster.map(p => String(p.id)));
+    let validSlots = {};
+
+    if (prev.slotAssignments && Object.keys(prev.slotAssignments).length > 0) {
+      // New format: slot → playerId map
+      Object.entries(prev.slotAssignments).forEach(([slotId, pid]) => {
+        if (rosterIds.has(String(pid))) validSlots[slotId] = pid;
+      });
+    } else if (prev.starters && prev.starters.length > 0) {
+      // Old format: flat starters array — reconstruct slot assignments by
+      // fitting each player into the first eligible slot (same as auto-fill).
+      const eligible = prev.starters.filter(pid => rosterIds.has(String(pid)));
+      const used = new Set();
+      for (const slotDef of SLOT_DEFINITIONS) {
+        const match = eligible.find(pid => {
+          if (used.has(String(pid))) return false;
+          const p = activeRoster.find(r => String(r.id) === String(pid));
+          return p && canFillSlot(p, slotDef);
+        });
+        if (match) { validSlots[slotDef.id] = match; used.add(String(match)); }
+      }
+    } else {
       setSaveStatus("Previous week had no lineup set.");
       return;
     }
-    const rosterIds = new Set(activeRoster.map(p => String(p.id)));
-    const validSlots = {};
-    Object.entries(prev.slotAssignments).forEach(([slotId, pid]) => {
-      if (rosterIds.has(String(pid))) validSlots[slotId] = pid;
-    });
+
+    if (!Object.keys(validSlots).length) {
+      setSaveStatus("Previous week's players are no longer on your roster.");
+      return;
+    }
+
     const capId   = rosterIds.has(String(prev.captainId)) ? prev.captainId : null;
     const vcIdVal = rosterIds.has(String(prev.vcId))      ? prev.vcId      : null;
     setSlotAssignments(validSlots);
     setCaptainId(capId   ? String(capId)   : null);
     setVcId(vcIdVal ? String(vcIdVal) : null);
-    setSaveStatus("Wk " + (week - 1) + " lineup loaded — save to confirm");
+    // Immediately persist so changes survive even if auto-save is suppressed.
+    const starters = Object.values(validSlots).filter(Boolean);
+    await update(ref(db), {
+      [`leagues/${code}/season/lineups/${week}/${activeSlot}/slotAssignments`]: validSlots,
+      [`leagues/${code}/season/lineups/${week}/${activeSlot}/starters`]:        starters,
+      [`leagues/${code}/season/lineups/${week}/${activeSlot}/captainId`]:       capId   ? String(capId)   : null,
+      [`leagues/${code}/season/lineups/${week}/${activeSlot}/vcId`]:            vcIdVal ? String(vcIdVal) : null,
+    }).catch(() => {});
+    setSaveStatus("✓ Wk " + (week - 1) + " lineup loaded");
   }, [leagueCode, activeSlot, week, activeRoster]); // eslint-disable-line
 
   if (!mySlot) {
@@ -792,7 +822,7 @@ export function LineupPage({ leagueCode }) {
             {" · "}
             {vcId ? <span style={{ color: "var(--blue)" }}>VC ✓</span> : <span style={{ color: "var(--red)" }}>No VC</span>}
           </span>
-          {week > 1 && (
+          {week > 1 && !effectiveLocked && (
             <button className="mini" onClick={loadPrevWeek} type="button"
               style={{ fontSize: 11, padding: "4px 10px", color: "var(--text-dim)", borderColor: "var(--border)" }}>
               ← Prev week
