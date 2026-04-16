@@ -159,6 +159,7 @@ async function getLiveIPLMatches(log = []) {
             matchId: id,
             team1:   info?.team1?.teamSName || info?.team1?.teamName || "",
             team2:   info?.team2?.teamSName || info?.team2?.teamName || "",
+            source,
           });
         }
       }
@@ -419,12 +420,23 @@ async function processLeague(db, leagueCode, matchesData) {
   const playerMap  = room.players || {};
   const allPlayers = Object.values(playerMap);
 
+  // Load which fixtures are already fully synced so we don't re-process them.
+  // "recent" matches stay in the Cricbuzz API for days; without this guard they
+  // overwrite stats on every cron run, reverting any manual corrections.
+  const syncedSnap = await db.ref(`leagues/${code}/config/syncedMatches`).once("value");
+  const syncedSet  = new Set(Object.keys(syncedSnap.val() || {}).map(Number));
+
+  // Live matches are always re-processed (in-game updates); recently-completed
+  // matches are skipped if already marked synced.
+  const activeMatchesData = matchesData.filter(md =>
+    md.source === "live" || !md.fixtureMatchNum || !syncedSet.has(md.fixtureMatchNum)
+  );
+
   // Route each player's stats to their correct fantasy week based on their IPL team.
-  // Falls back to getCurrentWeek() if the player's team isn't matched.
   const newStatsByWeek = {}; // week → { pid: stat }
   let totalApiNames = 0, totalMatched = 0;
   const unmatchedNames = [];
-  for (const matchData of matchesData) {
+  for (const matchData of activeMatchesData) {
     for (const [apiName, stat] of Object.entries(matchData.stats)) {
       totalApiNames++;
       const player = matchPlayerName(apiName, allPlayers);
@@ -504,6 +516,18 @@ async function processLeague(db, leagueCode, matchesData) {
     }
 
     totalPlayersScored += Object.keys(newStats).length;
+  }
+
+  // Mark recently-completed matches as synced so the cron doesn't re-process
+  // them on future runs. Live matches are intentionally left unmarked so they
+  // keep getting updated until the innings ends and they move to "recent".
+  for (const md of activeMatchesData) {
+    if (md.source === "recent" && md.fixtureMatchNum) {
+      updates[`leagues/${code}/config/syncedMatches/${md.fixtureMatchNum}`] = Date.now();
+      if (md.cricbuzzId) {
+        updates[`leagues/${code}/config/matchIds/${md.fixtureMatchNum}`] = String(md.cricbuzzId);
+      }
+    }
   }
 
   await db.ref().update(updates);
@@ -719,13 +743,16 @@ module.exports = async function handler(req, res) {
           homeWeek = Math.min(fixture.homeGame, LEAGUE_WEEK_COUNT);
           awayWeek = Math.min(fixture.awayGame, LEAGUE_WEEK_COUNT);
         } else {
-          // Unknown fixture: fall back to current week for both teams.
-          homeTeam = match.team1.toUpperCase().trim();
-          awayTeam = match.team2.toUpperCase().trim();
-          homeWeek = awayWeek = getCurrentWeek();
+          // Can't identify fixture — skip rather than routing to current week.
+          // Routing unknown matches to getCurrentWeek() is the bug that causes
+          // old "recent" matches to contaminate the current week's stats.
+          log.push(`Skipped match ${match.matchId}: no fixture found for "${match.team1}" vs "${match.team2}"`);
+          continue;
         }
-        matchesData.push({ stats: parsed, homeTeam, awayTeam, homeWeek, awayWeek });
-        log.push(`Parsed match ${match.matchId} (${homeTeam} wk${homeWeek} vs ${awayTeam} wk${awayWeek}): ${Object.keys(parsed).length} players`);
+        const fixtureMatchNum = IPL_SCHEDULE.indexOf(fixture) + 1;
+        matchesData.push({ stats: parsed, homeTeam, awayTeam, homeWeek, awayWeek,
+          cricbuzzId: match.matchId, fixtureMatchNum, source: match.source });
+        log.push(`Parsed match ${match.matchId} M${fixtureMatchNum} (${homeTeam} wk${homeWeek} vs ${awayTeam} wk${awayWeek}): ${Object.keys(parsed).length} players`);
       } catch (e) {
         log.push(`Skipped match ${match.matchId}: ${e.message}`);
       }
