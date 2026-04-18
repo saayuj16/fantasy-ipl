@@ -392,11 +392,42 @@ const IPL_SCHEDULE = [
   { home:"KKR",  away:"DC",   homeGame:14, awayGame:14 },
 ];
 
+// Cricbuzz can return full team names or alternate abbreviations in teamSName/teamName.
+// Map every known variant → our canonical 2-4 letter code used in IPL_SCHEDULE.
+const TEAM_ALIASES = {
+  "DELHI CAPITALS":          "DC",
+  "DEL":                     "DC",
+  "ROYAL CHALLENGERS BENGALURU": "RCB",
+  "ROYAL CHALLENGERS BANGALORE": "RCB",
+  "BANGALORE":               "RCB",
+  "BAN":                     "RCB",
+  "MUMBAI INDIANS":          "MI",
+  "KOLKATA KNIGHT RIDERS":   "KKR",
+  "CHENNAI SUPER KINGS":     "CSK",
+  "RAJASTHAN ROYALS":        "RR",
+  "SUNRISERS HYDERABAD":     "SRH",
+  "HYD":                     "SRH",
+  "PUNJAB KINGS":            "PBKS",
+  "PK":                      "PBKS",
+  "PUN":                     "PBKS",
+  "LUCKNOW SUPER GIANTS":    "LSG",
+  "LKN":                     "LSG",
+  "LUCKNOW":                 "LSG",
+  "GUJARAT TITANS":          "GT",
+  "GUJ":                     "GT",
+  "GUJARAT":                 "GT",
+};
+
+function normalizeTeamCode(name) {
+  const upper = (name || "").toUpperCase().trim();
+  return TEAM_ALIASES[upper] || upper;
+}
+
 // Look up a fixture by team codes (try both home/away orderings).
 function findFixture(t1, t2) {
   if (!t1 || !t2) return null;
-  const s1 = t1.toUpperCase().trim();
-  const s2 = t2.toUpperCase().trim();
+  const s1 = normalizeTeamCode(t1);
+  const s2 = normalizeTeamCode(t2);
   return IPL_SCHEDULE.find(f =>
     (f.home === s1 && f.away === s2) || (f.home === s2 && f.away === s1)
   ) || null;
