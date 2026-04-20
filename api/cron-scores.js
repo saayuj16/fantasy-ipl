@@ -248,6 +248,34 @@ function parseScorecardStats(scorecard) {
   return stats;
 }
 
+// Build { playerName → canonicalTeamCode } from scorecard innings.
+// Batters belong to the batting team; bowlers belong to the bowling team.
+// Used to route stats to the correct fantasy week without relying on player.team.
+function extractPlayerTeams(scorecard) {
+  const teams = {};
+  for (const innings of scorecard?.scorecard || []) {
+    const batTeam = normalizeTeamCode(
+      innings?.batTeamDetails?.batTeamShortName ||
+      innings?.batTeamDetails?.batTeamName || ""
+    );
+    const bowlTeam = normalizeTeamCode(
+      innings?.bowlTeamDetails?.bowlTeamShortName ||
+      innings?.bowlTeamDetails?.bowlTeamName || ""
+    );
+    if (batTeam) {
+      for (const b of innings?.batsman || []) {
+        if (b?.name) teams[b.name.trim()] = batTeam;
+      }
+    }
+    if (bowlTeam) {
+      for (const b of innings?.bowler || []) {
+        if (b?.name) teams[b.name.trim()] = bowlTeam;
+      }
+    }
+  }
+  return teams;
+}
+
 // Known Cricbuzz spelling differences → our stored name
 const CRICBUZZ_NAME_ALIASES = {
   "vaibhav sooryavanshi":  "vaibhav suryavanshi",
@@ -464,6 +492,9 @@ async function processLeague(db, leagueCode, matchesData) {
   );
 
   // Route each player's stats to their correct fantasy week based on their IPL team.
+  // Priority: (1) team code from scorecard innings, (2) normalized player.team from roster.
+  // Never fall back to getCurrentWeek() — that's time-dependent and causes week contamination
+  // when a prior week's match is still in the Cricbuzz "recent" feed after the next week starts.
   const newStatsByWeek = {}; // week → { pid: stat }
   let totalApiNames = 0, totalMatched = 0;
   const unmatchedNames = [];
@@ -474,10 +505,22 @@ async function processLeague(db, leagueCode, matchesData) {
       if (!player) { unmatchedNames.push(apiName); continue; }
       totalMatched++;
       const pid = String(player.id);
+
+      // Scorecard-derived team (from batTeamDetails/bowlTeamDetails in innings) is most reliable.
+      // Fall back to the roster's player.team, normalized to a canonical code.
+      const scorecardTeam = matchData.playerTeams?.[apiName];
+      const playerTeamCode = scorecardTeam || normalizeTeamCode(player.team || "");
+
       let week;
-      if (player.team === matchData.homeTeam)      week = matchData.homeWeek;
-      else if (player.team === matchData.awayTeam) week = matchData.awayWeek;
-      else                                          week = getCurrentWeek();
+      if (playerTeamCode === matchData.homeTeam)      week = matchData.homeWeek;
+      else if (playerTeamCode === matchData.awayTeam) week = matchData.awayWeek;
+      else if (matchData.homeWeek === matchData.awayWeek) week = matchData.homeWeek; // symmetric match, safe
+      else {
+        // Asymmetric match and team is unknown — skip rather than routing to the wrong week.
+        unmatchedNames.push(`${apiName} (team unclear: ${playerTeamCode || "none"}, fixture: ${matchData.homeTeam} wk${matchData.homeWeek} vs ${matchData.awayTeam} wk${matchData.awayWeek})`);
+        continue;
+      }
+
       if (!newStatsByWeek[week]) newStatsByWeek[week] = {};
       newStatsByWeek[week][pid] = stat;
     }
@@ -764,6 +807,7 @@ module.exports = async function handler(req, res) {
         const firstBowl = Array.isArray(firstInnings?.bowler) ? firstInnings.bowler[0] : Object.values(firstInnings?.bowler || {})[0];
         log.push(`Match ${match.matchId} scorecard keys: [${topKeys.join(", ")}] | innings[0] keys: [${inningsKeys.join(", ")}] | batsman[0] keys: [${firstBat ? Object.keys(firstBat).join(", ") : "none"}] | bowler[0] keys: [${firstBowl ? Object.keys(firstBowl).join(", ") : "none"}]`);
         const parsed = parseScorecardStats(sc);
+        const playerTeams = extractPlayerTeams(sc);
         const fixture = findFixture(match.team1, match.team2);
         // Determine which team code is home vs away from the fixture lookup.
         let homeTeam, awayTeam, homeWeek, awayWeek;
@@ -781,7 +825,7 @@ module.exports = async function handler(req, res) {
           continue;
         }
         const fixtureMatchNum = IPL_SCHEDULE.indexOf(fixture) + 1;
-        matchesData.push({ stats: parsed, homeTeam, awayTeam, homeWeek, awayWeek,
+        matchesData.push({ stats: parsed, playerTeams, homeTeam, awayTeam, homeWeek, awayWeek,
           cricbuzzId: match.matchId, fixtureMatchNum, source: match.source });
         log.push(`Parsed match ${match.matchId} M${fixtureMatchNum} (${homeTeam} wk${homeWeek} vs ${awayTeam} wk${awayWeek}): ${Object.keys(parsed).length} players`);
       } catch (e) {
