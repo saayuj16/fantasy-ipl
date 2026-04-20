@@ -346,14 +346,18 @@ export function LineupPage({ leagueCode }) {
     [league, week]
   );
 
-  // Load saved lineup — carries forward from previous week if not set
+  // Load saved lineup — carries forward from previous week if not set.
+  // `cancelled` prevents a stale run (week=1 initial state) from overwriting
+  // the correct week's data when the real week loads shortly after.
   useEffect(() => {
     if (!leagueCode || !activeSlot || !activeRoster.length) return;
     const code = leagueCode.toUpperCase();
+    let cancelled = false;
 
     // Host editing another team: just load current data or auto-fill fresh (no carry-forward)
     if (editingTeam && editingTeam !== mySlot) {
       get(ref(db, `leagues/${code}/season/lineups/${week}/${editingTeam}`)).then(snap => {
+        if (cancelled) return;
         if (snap.exists()) {
           const data = snap.val();
           setSlotAssignments(data.slotAssignments || {});
@@ -375,7 +379,7 @@ export function LineupPage({ leagueCode }) {
           setVcId(vcIdVal ? String(vcIdVal) : null);
         }
       });
-      return;
+      return () => { cancelled = true; };
     }
 
     const applyLineup = (data) => {
@@ -404,6 +408,7 @@ export function LineupPage({ leagueCode }) {
     };
 
     get(ref(db, `leagues/${code}/season/lineups/${week}/${activeSlot}`)).then(snap => {
+      if (cancelled) return;
       if (snap.exists()) {
         const data = snap.val();
         const hasSlots = data.slotAssignments && Object.keys(data.slotAssignments).length > 0;
@@ -418,6 +423,7 @@ export function LineupPage({ leagueCode }) {
       const prevWeek = week - 1;
       if (prevWeek >= 1) {
         get(ref(db, `leagues/${code}/season/lineups/${prevWeek}/${activeSlot}`)).then(prevSnap => {
+          if (cancelled) return;
           if (prevSnap.exists()) {
             const prev = prevSnap.val();
             const prevHasSlots = prev.slotAssignments && Object.keys(prev.slotAssignments).length > 0;
@@ -444,6 +450,7 @@ export function LineupPage({ leagueCode }) {
             }
           }
           // No previous week with slots — fresh auto-fill
+          if (cancelled) return;
           const filled = autoFill();
           const starters = Object.values(filled.slotAssignments).filter(Boolean);
           update(ref(db), {
@@ -456,6 +463,7 @@ export function LineupPage({ leagueCode }) {
         });
       } else {
         // Week 1, no previous — fresh auto-fill and save
+        if (cancelled) return;
         const filled = autoFill();
         const starters = Object.values(filled.slotAssignments).filter(Boolean);
         update(ref(db), {
@@ -467,6 +475,8 @@ export function LineupPage({ leagueCode }) {
         }).catch(() => {});
       }
     });
+
+    return () => { cancelled = true; };
   }, [leagueCode, activeSlot, week, activeRoster.length, editingTeam]); // eslint-disable-line
 
   // When the host views this page, silently auto-fill any team that has no
