@@ -490,28 +490,63 @@ export function LineupPage({ leagueCode }) {
           if (data.slotAssignments && Object.keys(data.slotAssignments).length > 0) return;
         }
 
-        // Compute auto-fill for this team using the same greedy logic
-        const autoAssign = {};
-        const used = new Set();
-        for (const slotDef of SLOT_DEFINITIONS) {
-          const candidate = teamRoster.find(p => !used.has(String(p.id)) && canFillSlot(p, slotDef));
-          if (candidate) { autoAssign[slotDef.id] = candidate.id; used.add(String(candidate.id)); }
-        }
-        const starters = Object.values(autoAssign).map(String);
-        const batAlr = teamRoster.filter(p =>
-          starters.includes(String(p.id)) &&
-          ["BAT", "ALR", "ALLROUND"].includes(normaliseRole(p.role))
-        );
-        const capId   = batAlr[0]?.id ?? (starters[0] ?? null);
-        const vcIdVal = batAlr[1]?.id ?? (starters[1] ?? null);
+        const rosterIds = new Set(teamRoster.map(p => String(p.id)));
 
-        update(ref(db), {
-          [`leagues/${code}/season/lineups/${week}/${teamName}/slotAssignments`]: autoAssign,
-          [`leagues/${code}/season/lineups/${week}/${teamName}/starters`]:        starters,
-          [`leagues/${code}/season/lineups/${week}/${teamName}/captainId`]:       capId   ? String(capId)   : null,
-          [`leagues/${code}/season/lineups/${week}/${teamName}/vcId`]:            vcIdVal ? String(vcIdVal) : null,
-          [`leagues/${code}/season/lineups/${week}/${teamName}/autoFilled`]:      true,
-        }).catch(() => {});
+        const saveLineup = (slotAssignments, capId, vcIdVal, meta) => {
+          const starters = Object.values(slotAssignments).map(String);
+          update(ref(db), {
+            [`leagues/${code}/season/lineups/${week}/${teamName}/slotAssignments`]: slotAssignments,
+            [`leagues/${code}/season/lineups/${week}/${teamName}/starters`]:        starters,
+            [`leagues/${code}/season/lineups/${week}/${teamName}/captainId`]:       capId   ? String(capId)   : null,
+            [`leagues/${code}/season/lineups/${week}/${teamName}/vcId`]:            vcIdVal ? String(vcIdVal) : null,
+            ...meta,
+          }).catch(() => {});
+        };
+
+        const freshAutoFill = () => {
+          const autoAssign = {};
+          const used = new Set();
+          for (const slotDef of SLOT_DEFINITIONS) {
+            const candidate = teamRoster.find(p => !used.has(String(p.id)) && canFillSlot(p, slotDef));
+            if (candidate) { autoAssign[slotDef.id] = candidate.id; used.add(String(candidate.id)); }
+          }
+          const starters = Object.values(autoAssign).map(String);
+          const batAlr = teamRoster.filter(p =>
+            starters.includes(String(p.id)) &&
+            ["BAT", "ALR", "ALLROUND"].includes(normaliseRole(p.role))
+          );
+          const capId   = batAlr[0]?.id ?? (starters[0] ?? null);
+          const vcIdVal = batAlr[1]?.id ?? (starters[1] ?? null);
+          saveLineup(autoAssign, capId, vcIdVal, {
+            [`leagues/${code}/season/lineups/${week}/${teamName}/autoFilled`]: true,
+          });
+        };
+
+        // Try to carry forward from the previous week, preserving captain/VC
+        const prevWeek = week - 1;
+        if (prevWeek >= 1) {
+          get(ref(db, `leagues/${code}/season/lineups/${prevWeek}/${teamName}`)).then(prevSnap => {
+            if (prevSnap.exists()) {
+              const prev = prevSnap.val();
+              const prevHasSlots = prev.slotAssignments && Object.keys(prev.slotAssignments).length > 0;
+              if (prevHasSlots) {
+                const validSlots = {};
+                Object.entries(prev.slotAssignments || {}).forEach(([slotId, pid]) => {
+                  if (rosterIds.has(String(pid))) validSlots[slotId] = pid;
+                });
+                const capId   = rosterIds.has(String(prev.captainId)) ? prev.captainId : null;
+                const vcIdVal = rosterIds.has(String(prev.vcId))      ? prev.vcId      : null;
+                saveLineup(validSlots, capId, vcIdVal, {
+                  [`leagues/${code}/season/lineups/${week}/${teamName}/carriedFrom`]: prevWeek,
+                });
+                return;
+              }
+            }
+            freshAutoFill();
+          });
+        } else {
+          freshAutoFill();
+        }
       });
     }
   }, [isHost, leagueCode, week, Object.keys(room?.teams || {}).length]); // eslint-disable-line
