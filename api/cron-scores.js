@@ -248,20 +248,79 @@ function parseScorecardStats(scorecard) {
   return stats;
 }
 
+// Static fallback: player ID → IPL team code (mirrors src/players.js).
+// Used when the scorecard lacks team info AND player.team is missing from Firebase.
+const PLAYER_TEAM_BY_ID = {
+  // CSK (1–25)
+  1:"CSK",2:"CSK",3:"CSK",4:"CSK",5:"CSK",6:"CSK",7:"CSK",8:"CSK",9:"CSK",10:"CSK",
+  11:"CSK",12:"CSK",13:"CSK",14:"CSK",15:"CSK",16:"CSK",17:"CSK",18:"CSK",19:"CSK",20:"CSK",
+  21:"CSK",22:"CSK",23:"CSK",24:"CSK",25:"CSK",
+  // DC (26–50)
+  26:"DC",27:"DC",28:"DC",29:"DC",30:"DC",31:"DC",32:"DC",33:"DC",34:"DC",35:"DC",
+  36:"DC",37:"DC",38:"DC",39:"DC",40:"DC",41:"DC",42:"DC",43:"DC",44:"DC",45:"DC",
+  46:"DC",47:"DC",48:"DC",49:"DC",50:"DC",
+  // GT (51–75)
+  51:"GT",52:"GT",53:"GT",54:"GT",55:"GT",56:"GT",57:"GT",58:"GT",59:"GT",60:"GT",
+  61:"GT",62:"GT",63:"GT",64:"GT",65:"GT",66:"GT",67:"GT",68:"GT",69:"GT",70:"GT",
+  71:"GT",72:"GT",73:"GT",74:"GT",75:"GT",
+  // KKR (76–99)
+  76:"KKR",77:"KKR",78:"KKR",79:"KKR",80:"KKR",81:"KKR",82:"KKR",83:"KKR",84:"KKR",85:"KKR",
+  86:"KKR",87:"KKR",88:"KKR",89:"KKR",90:"KKR",91:"KKR",92:"KKR",93:"KKR",94:"KKR",95:"KKR",
+  96:"KKR",97:"KKR",98:"KKR",99:"KKR",
+  // LSG (100–124)
+  100:"LSG",101:"LSG",102:"LSG",103:"LSG",104:"LSG",105:"LSG",106:"LSG",107:"LSG",108:"LSG",109:"LSG",
+  110:"LSG",111:"LSG",112:"LSG",113:"LSG",114:"LSG",115:"LSG",116:"LSG",117:"LSG",118:"LSG",119:"LSG",
+  120:"LSG",121:"LSG",122:"LSG",123:"LSG",124:"LSG",
+  // MI (125–149)
+  125:"MI",126:"MI",127:"MI",128:"MI",129:"MI",130:"MI",131:"MI",132:"MI",133:"MI",134:"MI",
+  135:"MI",136:"MI",137:"MI",138:"MI",139:"MI",140:"MI",141:"MI",142:"MI",143:"MI",144:"MI",
+  145:"MI",146:"MI",147:"MI",148:"MI",149:"MI",
+  // PBKS (150–174)
+  150:"PBKS",151:"PBKS",152:"PBKS",153:"PBKS",154:"PBKS",155:"PBKS",156:"PBKS",157:"PBKS",158:"PBKS",159:"PBKS",
+  160:"PBKS",161:"PBKS",162:"PBKS",163:"PBKS",164:"PBKS",165:"PBKS",166:"PBKS",167:"PBKS",168:"PBKS",169:"PBKS",
+  170:"PBKS",171:"PBKS",172:"PBKS",173:"PBKS",174:"PBKS",
+  // RR (175–199)
+  175:"RR",176:"RR",177:"RR",178:"RR",179:"RR",180:"RR",181:"RR",182:"RR",183:"RR",184:"RR",
+  185:"RR",186:"RR",187:"RR",188:"RR",189:"RR",190:"RR",191:"RR",192:"RR",193:"RR",194:"RR",
+  195:"RR",196:"RR",197:"RR",198:"RR",199:"RR",
+  // RCB (200–224)
+  200:"RCB",201:"RCB",202:"RCB",203:"RCB",204:"RCB",205:"RCB",206:"RCB",207:"RCB",208:"RCB",209:"RCB",
+  210:"RCB",211:"RCB",212:"RCB",213:"RCB",214:"RCB",215:"RCB",216:"RCB",217:"RCB",218:"RCB",219:"RCB",
+  220:"RCB",221:"RCB",222:"RCB",223:"RCB",224:"RCB",
+  // SRH (225–249)
+  225:"SRH",226:"SRH",227:"SRH",228:"SRH",229:"SRH",230:"SRH",231:"SRH",232:"SRH",233:"SRH",234:"SRH",
+  235:"SRH",236:"SRH",237:"SRH",238:"SRH",239:"SRH",240:"SRH",241:"SRH",242:"SRH",243:"SRH",244:"SRH",
+  245:"SRH",246:"SRH",247:"SRH",248:"SRH",249:"SRH",
+};
+
 // Build { playerName → canonicalTeamCode } from scorecard innings.
-// Batters belong to the batting team; bowlers belong to the bowling team.
-// Used to route stats to the correct fantasy week without relying on player.team.
+// Tries the legacy batTeamDetails fields first, then the newer Cricbuzz format
+// where team IDs live in innings + matchHeader maps IDs to names.
 function extractPlayerTeams(scorecard) {
   const teams = {};
+
+  // New-format: matchHeader has team1/team2 with id + shortName.
+  const teamById = {};
+  for (const t of [scorecard?.matchHeader?.team1, scorecard?.matchHeader?.team2]) {
+    if (t?.id != null) {
+      const code = normalizeTeamCode(t.shortName || t.name || "");
+      if (code) teamById[t.id] = code;
+    }
+  }
+
   for (const innings of scorecard?.scorecard || []) {
-    const batTeam = normalizeTeamCode(
-      innings?.batTeamDetails?.batTeamShortName ||
-      innings?.batTeamDetails?.batTeamName || ""
-    );
-    const bowlTeam = normalizeTeamCode(
-      innings?.bowlTeamDetails?.bowlTeamShortName ||
-      innings?.bowlTeamDetails?.bowlTeamName || ""
-    );
+    // Legacy format: batTeamDetails.batTeamShortName / batTeamDetails.batTeamName
+    // New format:    batTeamid (int) looked up in teamById, or direct batTeam string
+    const batTeam =
+      normalizeTeamCode(innings?.batTeamDetails?.batTeamShortName || innings?.batTeamDetails?.batTeamName || "") ||
+      teamById[innings?.batTeamid] || teamById[innings?.batTeamId] ||
+      normalizeTeamCode(innings?.batTeam || innings?.batTeamName || "");
+
+    const bowlTeam =
+      normalizeTeamCode(innings?.bowlTeamDetails?.bowlTeamShortName || innings?.bowlTeamDetails?.bowlTeamName || "") ||
+      teamById[innings?.bowlTeamid] || teamById[innings?.bowlTeamId] ||
+      normalizeTeamCode(innings?.bowlTeam || innings?.bowlTeamName || "");
+
     if (batTeam) {
       for (const b of innings?.batsman || []) {
         if (b?.name) teams[b.name.trim()] = batTeam;
@@ -509,7 +568,12 @@ async function processLeague(db, leagueCode, matchesData) {
       // Scorecard-derived team (from batTeamDetails/bowlTeamDetails in innings) is most reliable.
       // Fall back to the roster's player.team, normalized to a canonical code.
       const scorecardTeam = matchData.playerTeams?.[apiName];
-      const playerTeamCode = scorecardTeam || normalizeTeamCode(player.team || "");
+      // Priority: (1) scorecard innings team, (2) Firebase player.team, (3) static lookup by player ID
+      const playerTeamCode =
+        scorecardTeam ||
+        normalizeTeamCode(player.team || "") ||
+        PLAYER_TEAM_BY_ID[player.id] ||
+        "";
 
       let week;
       if (playerTeamCode === matchData.homeTeam)      week = matchData.homeWeek;
@@ -808,6 +872,11 @@ module.exports = async function handler(req, res) {
         log.push(`Match ${match.matchId} scorecard keys: [${topKeys.join(", ")}] | innings[0] keys: [${inningsKeys.join(", ")}] | batsman[0] keys: [${firstBat ? Object.keys(firstBat).join(", ") : "none"}] | bowler[0] keys: [${firstBowl ? Object.keys(firstBowl).join(", ") : "none"}]`);
         const parsed = parseScorecardStats(sc);
         const playerTeams = extractPlayerTeams(sc);
+        const teamCount = Object.keys(playerTeams).length;
+        if (teamCount === 0) {
+          const mh = sc?.matchHeader;
+          log.push(`extractPlayerTeams returned 0 — matchHeader: ${mh ? JSON.stringify({t1:mh.team1?.shortName,t2:mh.team2?.shortName,t1id:mh.team1?.id,t2id:mh.team2?.id}) : "none"}`);
+        }
         const fixture = findFixture(match.team1, match.team2);
         // Determine which team code is home vs away from the fixture lookup.
         let homeTeam, awayTeam, homeWeek, awayWeek;
