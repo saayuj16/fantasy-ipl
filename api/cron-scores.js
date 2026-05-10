@@ -452,13 +452,25 @@ function normalizeTeamCode(name) {
 }
 
 // Look up a fixture by team codes (try both home/away orderings).
-function findFixture(t1, t2) {
+// When teams play each other twice, currentWeek disambiguates: pick the latest
+// fixture whose week (max(homeGame,awayGame) capped at 12) is ≤ currentWeek.
+function findFixture(t1, t2, currentWeek) {
   if (!t1 || !t2) return null;
   const s1 = normalizeTeamCode(t1);
   const s2 = normalizeTeamCode(t2);
-  return IPL_SCHEDULE.find(f =>
+  const all = IPL_SCHEDULE.filter(f =>
     (f.home === s1 && f.away === s2) || (f.home === s2 && f.away === s1)
-  ) || null;
+  );
+  if (!all.length) return null;
+  if (all.length === 1) return all[0];
+  // Multiple fixtures (teams meet twice): pick the most recent one that has
+  // already started (fixtureWeek ≤ currentWeek).  Fall back to the earliest
+  // if currentWeek is not provided or no candidate qualifies.
+  const fixtureWeek = f => Math.min(Math.max(f.homeGame, f.awayGame), LEAGUE_WEEK_COUNT);
+  const week = currentWeek || getCurrentWeek();
+  const candidates = all.filter(f => fixtureWeek(f) <= week);
+  const pool = candidates.length ? candidates : all;
+  return pool.reduce((best, f) => fixtureWeek(f) >= fixtureWeek(best) ? f : best);
 }
 
 // ── Core processing for one league ────────────────────────────
@@ -795,6 +807,7 @@ module.exports = async function handler(req, res) {
     }
 
     // 2. Fetch scorecards; determine per-team fantasy week for each match.
+    const currentWeek = getCurrentWeek();
     const matchesData = [];
     for (const match of liveMatches) {
       try {
@@ -808,7 +821,7 @@ module.exports = async function handler(req, res) {
         log.push(`Match ${match.matchId} scorecard keys: [${topKeys.join(", ")}] | innings[0] keys: [${inningsKeys.join(", ")}] | batsman[0] keys: [${firstBat ? Object.keys(firstBat).join(", ") : "none"}] | bowler[0] keys: [${firstBowl ? Object.keys(firstBowl).join(", ") : "none"}]`);
         const parsed = parseScorecardStats(sc);
         const playerTeams = extractPlayerTeams(sc);
-        const fixture = findFixture(match.team1, match.team2);
+        const fixture = findFixture(match.team1, match.team2, currentWeek);
         // Determine which team code is home vs away from the fixture lookup.
         let homeTeam, awayTeam, homeWeek, awayWeek;
         if (fixture) {
