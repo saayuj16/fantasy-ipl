@@ -103,14 +103,13 @@ export const IPL_2026_MATCHES = [
   { match: 70, date: "2026-05-24", home: "KKR",  away: "DC",   time: ist("2026-05-24", 19, 30), homeGame: 14, awayGame: 14 },
 ];
 
-// Fantasy has exactly 13 scoring weeks for the league stage.
-// Weeks 1–12 each correspond to one game round.
-// Week 13 covers game rounds 13 and 14 (the final sprint, May 17–24).
-export const LEAGUE_WEEK_COUNT = 13;
+// 14 scoring weeks total: weeks 1–12 are the regular season, week 13 is semi-finals,
+// week 14 is the final. Each week corresponds directly to a team's game number.
+export const LEAGUE_WEEK_COUNT = 14;
 
-// Maps a raw homeGame/awayGame number to a fantasy week (clamps rounds 13-14 → 13).
+// Each game round maps directly to the same fantasy week (1:1, no capping needed).
 export function gameRoundToFantasyWeek(gameRound) {
-  return Math.min(gameRound, LEAGUE_WEEK_COUNT);
+  return gameRound;
 }
 
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -123,7 +122,7 @@ const fmtIST = (utcMs) => {
 function computeFantasyWeeks() {
   return Array.from({ length: LEAGUE_WEEK_COUNT }, (_, i) => {
     const n = i + 1;
-    // Last week collects all remaining rounds (rounds 13 and 14 → week 13)
+    // Last week collects all remaining rounds (round 14 → week 14)
     const roundMatches = n < LEAGUE_WEEK_COUNT
       ? IPL_2026_MATCHES.filter(m => m.homeGame === n || m.awayGame === n)
       : IPL_2026_MATCHES.filter(m => m.homeGame >= n || m.awayGame >= n);
