@@ -319,7 +319,7 @@ function ist(dateStr, h = 19, m = 30) {
   return Date.UTC(y, mo - 1, d, h - 5, m - 30);
 }
 // Game-round-based weeks: week N starts when the first team plays their N-th match.
-// Mirrors src/services/iplSchedule.js FANTASY_WEEKS (13 weeks, rounds 12-13 → wk 12, round 14 → wk 13).
+// Mirrors src/services/iplSchedule.js FANTASY_WEEKS (13 weeks, rounds 13-14 → wk 13).
 const FANTASY_WEEKS = [
   { week: 1,  start: ist("2026-03-28", 19, 30) }, // M1:  RCB vs SRH
   { week: 2,  start: ist("2026-04-02", 19, 30) }, // M6:  KKR vs SRH (game 2)
@@ -346,7 +346,7 @@ function getCurrentWeek(now = Date.now()) {
 
 // ── IPL 2026 schedule: per-team week routing ──────────────────
 // Each entry: which fantasy week each team's stats belong to for that fixture.
-// Rounds 1-11 → week as-is; rounds 12-13 → week 12; round 14+ → week 13.
+// homeWeek/awayWeek = min(homeGame/awayGame, 13) to cap at week 13.
 const LEAGUE_WEEK_COUNT = 13;
 const IPL_SCHEDULE = [
   { home:"RCB",  away:"SRH",  homeGame:1,  awayGame:1  },
@@ -816,8 +816,8 @@ module.exports = async function handler(req, res) {
           // fixture.home/away are the canonical team codes; use them directly.
           homeTeam = fixture.home;
           awayTeam = fixture.away;
-          homeWeek = fixture.homeGame <= 11 ? fixture.homeGame : fixture.homeGame <= 13 ? 12 : 13;
-          awayWeek = fixture.awayGame <= 11 ? fixture.awayGame : fixture.awayGame <= 13 ? 12 : 13;
+          homeWeek = Math.min(fixture.homeGame, LEAGUE_WEEK_COUNT);
+          awayWeek = Math.min(fixture.awayGame, LEAGUE_WEEK_COUNT);
         } else {
           // Can't identify fixture — skip rather than routing to current week.
           // Routing unknown matches to getCurrentWeek() is the bug that causes
