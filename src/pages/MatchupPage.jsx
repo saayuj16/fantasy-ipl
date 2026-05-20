@@ -1,5 +1,5 @@
 // src/pages/MatchupPage.jsx
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
 import { ref, onValue } from "firebase/database";
 import { IPL_TEAMS } from "../players";
@@ -182,6 +182,60 @@ export function MatchupPage({ leagueCode }) {
     return map;
   }, [room]);
 
+  // Seed → slot mapping from regular-season standings (weeks 1–12).
+  // Used to resolve playoff matchups that store homeSeed/awaySeed instead of slot IDs.
+  const seedToSlot = useMemo(() => {
+    const schedule = league?.season?.schedule || {};
+    const map = new Map();
+    for (let wk = 1; wk <= 12; wk++) {
+      (schedule[String(wk)]?.matchups || []).forEach(m => {
+        if (!m.home || !m.away) return;
+        if (!map.has(m.home)) map.set(m.home, { wins: 0, pf: 0 });
+        if (!map.has(m.away)) map.set(m.away, { wins: 0, pf: 0 });
+        const hp = Number(m.homePoints) || 0;
+        const ap = Number(m.awayPoints) || 0;
+        map.get(m.home).pf += hp;
+        map.get(m.away).pf += ap;
+        if ((hp || ap) && Number.isFinite(hp) && Number.isFinite(ap)) {
+          if (hp > ap) map.get(m.home).wins++;
+          else if (ap > hp) map.get(m.away).wins++;
+        }
+      });
+    }
+    const ranked = [...map.entries()]
+      .sort(([, a], [, b]) => b.wins - a.wins || b.pf - a.pf)
+      .map(([slot]) => slot);
+    const result = {};
+    ranked.forEach((slot, i) => { result[i + 1] = slot; });
+    return result;
+  }, [league]);
+
+  // Resolve a stored matchup object to { home, away } slot IDs.
+  // Regular matchups already have home/away; playoff ones use homeSeed/awaySeed
+  // (semis) or homeFrom/awayFrom referencing the semi-final match that feeds the final.
+  const resolveMatchup = useCallback((m) => {
+    if (m.home && m.away) return m;
+    if (m.homeSeed != null) {
+      return { ...m, home: seedToSlot[m.homeSeed] ?? null, away: seedToSlot[m.awaySeed] ?? null };
+    }
+    if (m.homeFrom) {
+      const sfRaw = league?.season?.schedule?.['13']?.matchups || [];
+      const sfResolved = sfRaw.map(sf =>
+        sf.homeSeed != null
+          ? { ...sf, home: seedToSlot[sf.homeSeed], away: seedToSlot[sf.awaySeed] }
+          : sf
+      );
+      const sfPts = league?.season?.teamPoints?.['13'] || {};
+      const winner = (matchId) => {
+        const sf = sfResolved.find(s => s.id === matchId);
+        if (!sf?.home || !sf?.away) return null;
+        return (sfPts[sf.home] || 0) >= (sfPts[sf.away] || 0) ? sf.home : sf.away;
+      };
+      return { ...m, home: winner(m.homeFrom), away: winner(m.awayFrom) };
+    }
+    return m;
+  }, [seedToSlot, league]);
+
   // My slot — check slots first, then ownersByTeam in league
   const mySlot = useMemo(() => {
     if (!uid) return null;
@@ -196,12 +250,17 @@ export function MatchupPage({ leagueCode }) {
     return entry ? entry[0] : null;
   }, [uid, room?.slots, league?.season?.ownersByTeam]);
 
+  // All matchups for the selected week, with playoff seeds resolved to slot IDs
+  const allMatchups = useMemo(() =>
+    (league?.season?.schedule?.[String(week)]?.matchups || []).map(resolveMatchup),
+    [league, week, resolveMatchup]
+  );
+
   // My matchup this week
   const myMatchup = useMemo(() => {
     if (!mySlot) return null;
-    const matchups = league?.season?.schedule?.[String(week)]?.matchups || [];
-    return matchups.find(m => m.home === mySlot || m.away === mySlot) || null;
-  }, [league, week, mySlot]);
+    return allMatchups.find(m => m.home === mySlot || m.away === mySlot) || null;
+  }, [allMatchups, mySlot]);
 
   // Default selected matchup to mine when week/myMatchup changes
   useEffect(() => {
@@ -210,11 +269,6 @@ export function MatchupPage({ leagueCode }) {
 
   const viewHome = selectedMatchup?.home || null;
   const viewAway = selectedMatchup?.away || null;
-
-  const allMatchups = useMemo(() =>
-    league?.season?.schedule?.[String(week)]?.matchups || [],
-    [league, week]
-  );
 
   const lineups      = useMemo(() => league?.season?.lineups?.[String(week)] || {}, [league, week]);
   const playerPoints = useMemo(() => league?.season?.playerPoints?.[String(week)] || {}, [league, week]);
