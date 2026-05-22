@@ -278,9 +278,25 @@ function extractPlayerTeams(scorecard) {
 
 // Known Cricbuzz spelling differences → our stored name
 const CRICBUZZ_NAME_ALIASES = {
-  "vaibhav suryavanshi":   "vaibhav sooryavanshi",
-  "varun chakravarthy":    "varun chakaravarthy",
+  // Vaibhav Sooryavanshi — Cricbuzz uses several romanisations
+  "vaibhav suryavanshi":    "vaibhav sooryavanshi",
+  "vaibhav suryvanshi":     "vaibhav sooryavanshi",
+  "vaibhav soryavanshi":    "vaibhav sooryavanshi",
+  "v suryavanshi":          "vaibhav sooryavanshi",
+  "v sooryavanshi":         "vaibhav sooryavanshi",
+  "varun chakravarthy":     "varun chakaravarthy",
 };
+
+// Normalise a last name to a canonical form to help fuzzy matching across
+// alternate romanisations (e.g. "suryavanshi" / "sooryavanshi").
+const LAST_NAME_ALIASES = {
+  "suryavanshi":  "sooryavanshi",
+  "suryvanshi":   "sooryavanshi",
+  "soryavanshi":  "sooryavanshi",
+  "chakaravarthy":"chakaravarthy",   // already canonical
+  "chakravarthy": "chakaravarthy",
+};
+const normLast = (last) => LAST_NAME_ALIASES[last] || last;
 
 // Fuzzy match API name → our player object
 function matchPlayerName(apiName, players) {
@@ -293,19 +309,19 @@ function matchPlayerName(apiName, players) {
   const exact = players.find(p => p.name.toLowerCase() === api);
   if (exact) return exact;
 
-  // Last name
-  const apiLast = api.split(" ").pop();
-  const byLast = players.filter(p => p.name.toLowerCase().split(" ").pop() === apiLast);
+  // Last name (with normalisation for alternate romanisations)
+  const apiLast = normLast(api.split(" ").pop());
+  const byLast = players.filter(p => normLast(p.name.toLowerCase().split(" ").pop()) === apiLast);
   if (byLast.length === 1) return byLast[0];
 
   // Initial + last: "V Kohli" → first initial matches
   const parts = api.split(" ");
   if (parts.length >= 2) {
     const initial = parts[0].replace(/\./g, "");
-    const last    = parts[parts.length - 1];
+    const last    = normLast(parts[parts.length - 1]);
     const match   = players.find(p => {
       const n = p.name.toLowerCase().split(" ");
-      return n[0].startsWith(initial) && n[n.length - 1] === last;
+      return n[0].startsWith(initial) && normLast(n[n.length - 1]) === last;
     });
     if (match) return match;
   }

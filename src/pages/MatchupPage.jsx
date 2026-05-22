@@ -185,15 +185,19 @@ export function MatchupPage({ leagueCode }) {
   // Seed → slot mapping from regular-season standings (weeks 1–12).
   // Used to resolve playoff matchups that store homeSeed/awaySeed instead of slot IDs.
   const seedToSlot = useMemo(() => {
-    const schedule = league?.season?.schedule || {};
+    const schedule   = league?.season?.schedule    || {};
+    const teamPoints = league?.season?.teamPoints  || {};
     const map = new Map();
     for (let wk = 1; wk <= 12; wk++) {
       (schedule[String(wk)]?.matchups || []).forEach(m => {
         if (!m.home || !m.away) return;
         if (!map.has(m.home)) map.set(m.home, { wins: 0, pf: 0 });
         if (!map.has(m.away)) map.set(m.away, { wins: 0, pf: 0 });
-        const hp = Number(m.homePoints) || 0;
-        const ap = Number(m.awayPoints) || 0;
+        // Prefer homePoints/awayPoints on the matchup object (written by cron);
+        // fall back to teamPoints storage (written by manual commissioner scoring).
+        const wkPts = teamPoints[String(wk)] || {};
+        const hp = Number(m.homePoints ?? wkPts[m.home]) || 0;
+        const ap = Number(m.awayPoints ?? wkPts[m.away]) || 0;
         map.get(m.home).pf += hp;
         map.get(m.away).pf += ap;
         if ((hp || ap) && Number.isFinite(hp) && Number.isFinite(ap)) {
@@ -225,7 +229,7 @@ export function MatchupPage({ leagueCode }) {
           ? { ...sf, home: seedToSlot[sf.homeSeed], away: seedToSlot[sf.awaySeed] }
           : sf
       );
-      const sfPts = league?.season?.teamPoints?.['13'] || {};
+      const sfPts = league?.season?.teamPoints?.['13'] || league?.season?.teamPoints?.[13] || {};
       const winner = (matchId) => {
         const sf = sfResolved.find(s => s.id === matchId);
         if (!sf?.home || !sf?.away) return null;
