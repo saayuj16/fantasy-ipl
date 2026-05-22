@@ -482,7 +482,7 @@ function findFixture(t1, t2) {
 
 // ── Core processing for one league ────────────────────────────
 // matchesData: [{ stats: {apiName→stat}, homeTeam, awayTeam, homeWeek, awayWeek }, ...]
-async function processLeague(db, leagueCode, matchesData) {
+async function processLeague(db, leagueCode, matchesData, { force = false } = {}) {
   const code = leagueCode.toUpperCase();
 
   // Read league + room
@@ -505,9 +505,9 @@ async function processLeague(db, leagueCode, matchesData) {
   const syncedSet  = new Set(Object.keys(syncedSnap.val() || {}).map(Number));
 
   // Live matches are always re-processed (in-game updates); recently-completed
-  // matches are skipped if already marked synced.
+  // matches are skipped if already marked synced. force=true bypasses this (manual re-sync).
   const activeMatchesData = matchesData.filter(md =>
-    md.source === "live" || !md.fixtureMatchNum || !syncedSet.has(md.fixtureMatchNum)
+    force || md.source === "live" || !md.fixtureMatchNum || !syncedSet.has(md.fixtureMatchNum)
   );
 
   // Route each player's stats to their correct fantasy week based on their IPL team.
@@ -545,12 +545,21 @@ async function processLeague(db, leagueCode, matchesData) {
     }
   }
 
-  if (Object.keys(newStatsByWeek).length === 0) {
-    // Write a diagnostic entry so we can see what's failing in the activity feed
+  // Always log unmatched names so we can diagnose missing players.
+  if (unmatchedNames.length > 0) {
     const diagRef = db.ref(`leagues/${code}/activity`).push();
     await diagRef.set({
       type: "debug",
-      text: `Score sync: ${totalApiNames} API names parsed, ${totalMatched} matched. Unmatched: ${unmatchedNames.slice(0, 10).join(", ") || "none"}`,
+      text: `Unmatched names (${unmatchedNames.length}): ${unmatchedNames.slice(0, 15).join(" | ")}`,
+      at: Date.now(),
+    });
+  }
+
+  if (Object.keys(newStatsByWeek).length === 0) {
+    const diagRef = db.ref(`leagues/${code}/activity`).push();
+    await diagRef.set({
+      type: "debug",
+      text: `Score sync: ${totalApiNames} API names parsed, ${totalMatched} matched — no stats written.`,
       at: Date.now(),
     });
     return;
@@ -795,7 +804,7 @@ module.exports = async function handler(req, res) {
   const log = [];
 
   try {
-    // 1. Get matches to process — live matches, or a manually-specified match ID.
+    // 1. Get matches to process — live matches, queued re-syncs, or a manually-specified match ID.
     const manualMatchId = req.query?.matchId || req.body?.matchId;
     let liveMatches;
     if (manualMatchId) {
@@ -807,6 +816,21 @@ module.exports = async function handler(req, res) {
     } else {
       liveMatches = await getLiveIPLMatches(log);
       log.push(`Found ${liveMatches.length} live IPL matches`);
+
+      // Also pick up any commissioner-queued re-sync requests from Firebase.
+      // Format: leagues/{code}/config/resyncQueue/{fixtureNum} = cricbuzzId
+      // We check all active leagues for queued re-syncs and add them to liveMatches.
+      const resyncSnap = await db.ref("leagues").once("value");
+      const allLeagues = resyncSnap.val() || {};
+      for (const [lCode, league] of Object.entries(allLeagues)) {
+        const queue = league?.config?.resyncQueue || {};
+        for (const [fixtureNum, cricbuzzId] of Object.entries(queue)) {
+          if (cricbuzzId) {
+            liveMatches.push({ matchId: String(cricbuzzId), team1: "", team2: "", _resyncLeague: lCode, _resyncFixture: fixtureNum });
+            log.push(`Queued re-sync: league ${lCode} match ${fixtureNum} (Cricbuzz ID ${cricbuzzId})`);
+          }
+        }
+      }
     }
 
     if (liveMatches.length === 0) {
@@ -858,11 +882,20 @@ module.exports = async function handler(req, res) {
     const activeCodes = Object.keys(leagues).filter(k => leagues[k]?.phase === "season");
     log.push(`Processing ${activeCodes.length} active leagues`);
 
+    // Clear any queued re-sync entries that were included in this run.
+    for (const match of liveMatches) {
+      if (match._resyncLeague && match._resyncFixture) {
+        await db.ref(`leagues/${match._resyncLeague}/config/resyncQueue/${match._resyncFixture}`).remove();
+        log.push(`Cleared resync queue: league ${match._resyncLeague} match ${match._resyncFixture}`);
+      }
+    }
+
     // 4. Process each league — scores + waivers
     const results = [];
+    const isForced = !!manualMatchId || liveMatches.some(m => m._resyncLeague);
     for (const code of activeCodes) {
       try {
-        const result = await processLeague(db, code, matchesData);
+        const result = await processLeague(db, code, matchesData, { force: isForced });
         if (result) results.push(result);
       } catch (e) {
         log.push(`League ${code} score failed: ${e.message}`);

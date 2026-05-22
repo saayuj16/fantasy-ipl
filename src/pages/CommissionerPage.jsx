@@ -121,7 +121,23 @@ export function CommissionerPage({ leagueCode }) {
     } catch (e) { setMsg("addrop", "Failed: " + e.message, true); }
   };
 
-  // ── 4. Advance week ─────────────────────────────────────────
+  // ── 4. Re-sync a past match ──────────────────────────────────
+  const [resyncMatchNum, setResyncMatchNum] = useState("");
+
+  const queueResync = async () => {
+    const num = Number(resyncMatchNum);
+    if (!num || num < 1 || num > 70) return setMsg("resync", "Enter a valid match number (1–70).", true);
+    const code = leagueCode.toUpperCase();
+    try {
+      const idSnap = await get(ref(db, `leagues/${code}/config/matchIds/${num}`));
+      const cricbuzzId = idSnap.val();
+      if (!cricbuzzId) return setMsg("resync", `No Cricbuzz ID stored for match ${num}. It may not have been auto-synced yet.`, true);
+      await update(ref(db), { [`leagues/${code}/config/resyncQueue/${num}`]: String(cricbuzzId) });
+      setMsg("resync", `✓ Match ${num} queued — will be re-synced on the next cron run (during a live match).`);
+    } catch (e) { setMsg("resync", "Failed: " + e.message, true); }
+  };
+
+  // ── 5. Advance week ─────────────────────────────────────────
   const advanceWeek = async () => {
     const code = leagueCode.toUpperCase();
     const next = currentWeek + 1;
@@ -253,7 +269,25 @@ export function CommissionerPage({ leagueCode }) {
         <StatusMsg k="addrop" />
       </Section>
 
-      {/* 4. League info */}
+      {/* 4. Re-sync match */}
+      <Section title="Re-sync Past Match" icon="🔄">
+        <div style={{ fontSize: 13, color: "var(--text-dim)", marginBottom: 12 }}>
+          If a player's scores didn't come through (e.g. name mismatch that's since been fixed),
+          queue a specific IPL match number to be re-processed on the next cron run.
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <input
+            type="number" min="1" max="70" value={resyncMatchNum}
+            onChange={e => setResyncMatchNum(e.target.value)}
+            placeholder="Match # (1–70)"
+            style={{ width: 140, padding: "7px 10px", background: "var(--bg2)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", color: "var(--text)", fontSize: 13 }}
+          />
+          <button className="primary" onClick={queueResync}>Queue Re-sync</button>
+        </div>
+        <StatusMsg k="resync" />
+      </Section>
+
+      {/* 5. League info */}
       <Section title="League Info" icon="ℹ️">
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 10 }}>
           {[
