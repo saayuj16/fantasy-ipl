@@ -247,7 +247,7 @@ export function WaiverPage({ leagueCode }) {
         </div>
         {status && (
           <div style={{ padding: "8px 16px", fontSize: 13, borderTop: "1px solid var(--border)",
-            color: status.startsWith("✓") ? "var(--green)" : status.startsWith("Failed") || status.startsWith("Error") ? "var(--red)" : "var(--gold)" }}>
+            color: status.startsWith("✓") ? "var(--green)" : status.startsWith("Failed") || status.startsWith("Error") ? "var(--red)" : "var(--accent)" }}>
             {status}
           </div>
         )}
@@ -291,7 +291,7 @@ export function WaiverPage({ leagueCode }) {
                   player={p}
                   onAction={windowOpen && mySlot ? pickPlayer : null}
                   actionLabel="Claim"
-                  actionStyle={{ background: "rgba(245,166,35,0.1)", color: "var(--gold)", border: "1px solid rgba(245,166,35,0.3)", borderRadius: "var(--radius-sm)" }}
+                  actionStyle={{ background: "color-mix(in srgb, var(--accent) 10%, transparent)", color: "var(--accent)", border: "1px solid color-mix(in srgb, var(--accent) 30%, transparent)", borderRadius: "var(--radius-sm)" }}
                 />
               ))
             )}
@@ -348,15 +348,15 @@ export function WaiverPage({ leagueCode }) {
               <div key={team} style={{
                 padding: "8px 14px", borderBottom: "1px solid var(--border)",
                 display: "flex", alignItems: "center", gap: 10,
-                background: team === mySlot ? "rgba(245,166,35,0.05)" : "transparent",
+                background: team === mySlot ? "color-mix(in srgb, var(--accent) 5%, transparent)" : "transparent",
               }}>
                 <div className={`rank-badge ${i === 0 ? "rank-1" : ""}`} style={{ width: 22, height: 22, fontSize: 10 }}>
                   {i + 1}
                 </div>
                 <span style={{ fontSize: 13, fontWeight: team === mySlot ? 700 : 500,
-                  color: team === mySlot ? "var(--gold)" : "var(--text)" }}>
+                  color: team === mySlot ? "var(--accent)" : "var(--text)" }}>
                   {displayName}
-                  {team === mySlot && <span style={{ fontSize: 10, color: "var(--gold)", marginLeft: 6 }}>you</span>}
+                  {team === mySlot && <span style={{ fontSize: 10, color: "var(--accent)", marginLeft: 6 }}>you</span>}
                 </span>
               </div>
               );
@@ -414,9 +414,9 @@ export function WaiverPage({ leagueCode }) {
                   onClick={() => setDropPlayer(null)}
                   style={{
                     padding: "8px 12px", cursor: "pointer", fontSize: 12,
-                    background: !dropPlayer ? "rgba(245,166,35,0.08)" : "transparent",
+                    background: !dropPlayer ? "color-mix(in srgb, var(--accent) 8%, transparent)" : "transparent",
                     borderBottom: "1px solid var(--border)",
-                    color: !dropPlayer ? "var(--gold)" : "var(--text-muted)",
+                    color: !dropPlayer ? "var(--accent)" : "var(--text-muted)",
                   }}
                 >
                   {squadFull ? "— Select a player to drop —" : "— Keep full squad (no drop) —"}

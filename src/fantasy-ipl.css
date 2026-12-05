@@ -1,28 +1,31 @@
 /* ============================================================
    FANTASY IPL — DARK PREMIUM DESIGN SYSTEM
-   Font: Georgia serif display + system-ui body
-   Palette: #0d0f14 base, #f5a623 gold, #1e2330 borders
+   Font: Playfair Display headings + DM Sans body
+   Palette: green-black base, leaf-green accent (from the logo)
    ============================================================ */
 
 @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@400;500;600;700&display=swap');
 
 /* ── CSS Variables ─────────────────────────────────────────── */
 :root {
-  --bg:         #0d0f14;
-  --bg2:        #13161f;
-  --bg3:        #161921;
-  --border:     #1e2330;
-  --border2:    #252a38;
-  --gold:       #f5a623;
-  --gold-dim:   #c4821a;
-  --gold-glow:  rgba(245,166,35,0.18);
-  --text:       #e8eaf0;
-  --text-dim:   #8892a4;
-  --text-muted: #4a5568;
-  --green:      #4ade80;
-  --blue:       #60a5fa;
-  --red:        #f87171;
-  --purple:     #c084fc;
+  --bg:         #0b100d;
+  --bg2:        #101712;
+  --bg3:        #141c17;
+  --border:     #1c2a21;
+  --border2:    #24362a;
+  --accent:        #45b36b;  /* leaf green, matches logo */
+  --accent-bright: #5fc884;  /* hover */
+  --accent-dim:    #2f7d4a;
+  --accent-glow:   color-mix(in srgb, var(--accent) 18%, transparent);
+  --ink:        #07140c;     /* text on any bright fill */
+  --text:       #e8ede9;
+  --text-dim:   #8a988e;
+  --text-muted: #4d5a51;
+  --green:      #4ade80;     /* semantic: win / gain / success */
+  --red:        #f87171;     /* semantic: loss / drop / error */
+  --warn:       #f5a623;     /* semantic: warning; also the all-rounder role */
+  --blue:       #60a5fa;     /* legacy */
+  --purple:     #c084fc;     /* legacy */
   --radius:     10px;
   --radius-lg:  16px;
   --radius-sm:  6px;
@@ -89,7 +92,7 @@ h3 { font-size: 16px; font-weight: 700; }
   position: sticky;
   top: 0;
   z-index: 100;
-  background: rgba(13,15,20,0.95);
+  background: color-mix(in srgb, var(--bg) 95%, transparent);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
   padding: 0 16px;
@@ -105,7 +108,7 @@ h3 { font-size: 16px; font-weight: 700; }
   font-family: 'Playfair Display', Georgia, serif;
   font-size: 18px;
   font-weight: 900;
-  color: var(--gold);
+  color: var(--accent);
   letter-spacing: 0.02em;
   white-space: nowrap;
   display: flex;
@@ -147,8 +150,8 @@ h3 { font-size: 16px; font-weight: 700; }
 }
 .tab:hover { color: var(--text); background: var(--bg3); }
 .tab.active {
-  background: var(--gold);
-  color: #000;
+  background: var(--accent);
+  color: var(--ink);
   font-weight: 700;
 }
 .tab:disabled { opacity: 0.35; cursor: not-allowed; }
@@ -193,14 +196,14 @@ button:active:not(:disabled) { transform: translateY(1px); }
 button:disabled { opacity: 0.38; cursor: not-allowed; }
 
 button.primary {
-  background: var(--gold);
-  border-color: var(--gold);
-  color: #000;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--ink);
   font-weight: 700;
 }
 button.primary:hover:not(:disabled) {
-  background: #fbb944;
-  border-color: #fbb944;
+  background: var(--accent-bright);
+  border-color: var(--accent-bright);
 }
 
 button.mini {
@@ -256,8 +259,8 @@ input, select, textarea {
   outline: none;
 }
 input:focus, select:focus {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 2px var(--gold-glow);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-glow);
 }
 input::placeholder { color: var(--text-muted); }
 select option { background: var(--bg3); }
@@ -271,13 +274,13 @@ select option { background: var(--bg3); }
   font-size: 13px;
   width: 100%;
 }
-.search-box:focus { border-color: var(--gold); }
+.search-box:focus { border-color: var(--accent); }
 
 /* ── Code / league code input ───────────────────────────────── */
 input.code {
   background: var(--bg2);
   border: 1px solid var(--border2);
-  color: var(--gold);
+  color: var(--accent);
   font-family: 'DM Sans', sans-serif;
   font-weight: 700;
   font-size: 13px;
@@ -298,8 +301,8 @@ input.code {
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  background: var(--gold);
-  color: #000;
+  background: var(--accent);
+  color: var(--ink);
   margin-left: 6px;
 }
 .pill.muted {
@@ -324,7 +327,7 @@ input.code {
 }
 .role-BAT      { background: rgba(96,165,250,0.15);  color: #93c5fd; }
 .role-BOWL     { background: rgba(74,222,128,0.15);  color: #86efac; }
-.role-ALR { background: rgba(245,166,35,0.15);  color: #fcd34d; }
+.role-ALR      { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
 .role-WK       { background: rgba(192,132,252,0.15); color: #d8b4fe; }
 
 /* ── Team chip ───────────────────────────────────────────────── */
@@ -378,7 +381,7 @@ input.code {
 }
 .player-card:hover { background: rgba(255,255,255,0.025); }
 .player-card.drafted { opacity: 0.45; }
-.player-card.is-mine { background: rgba(245,166,35,0.06); }
+.player-card.is-mine { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 
 .player-avatar {
   width: 34px;
@@ -414,7 +417,7 @@ input.code {
   text-align: right;
   font-size: 18px;
   font-weight: 700;
-  color: var(--gold);
+  color: var(--accent);
   min-width: 36px;
 }
 .player-pts-label {
@@ -431,8 +434,8 @@ input.code {
   overflow: hidden;
 }
 .team-card.current-turn {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 1px var(--gold), 0 4px 20px var(--gold-glow);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 4px 20px var(--accent-glow);
 }
 .card-head {
   display: flex;
@@ -489,8 +492,8 @@ input.code {
   margin: 12px 0;
 }
 .sticky-bar.myturn {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 1px var(--gold-glow), 0 4px 20px var(--gold-glow);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-glow), 0 4px 20px var(--accent-glow);
 }
 .sticky-row {
   display: flex;
@@ -526,7 +529,7 @@ input.code {
   font-size: 12px;
   color: var(--text-dim);
 }
-.myteam-right .needs { font-weight: 700; color: var(--gold); }
+.myteam-right .needs { font-weight: 700; color: var(--accent); }
 
 /* ── Draft history ───────────────────────────────────────────── */
 .history {
@@ -569,22 +572,22 @@ input.code {
   background: var(--bg2);
 }
 .slot-btn.selected {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 1px var(--gold-glow);
-  background: rgba(245,166,35,0.06);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-glow);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 .slot-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* ── Host controls panel ─────────────────────────────────────── */
 .host-panel {
-  background: rgba(245,166,35,0.04);
-  border: 1px solid rgba(245,166,35,0.2);
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
   border-radius: var(--radius);
   padding: 14px 16px;
   margin: 12px 0;
 }
 .host-panel h3 {
-  color: var(--gold);
+  color: var(--accent);
   font-size: 13px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -615,7 +618,7 @@ input.code {
 }
 .auth-logo h1 {
   font-family: 'Playfair Display', Georgia, serif;
-  color: var(--gold);
+  color: var(--accent);
   font-size: 32px;
   margin-bottom: 4px;
 }
@@ -639,7 +642,7 @@ input.code {
   padding: 0 32px;
   height: 56px;
   border-bottom: 1px solid var(--border);
-  background: rgba(13,15,20,0.9);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
   backdrop-filter: blur(12px);
   position: sticky;
   top: 0;
@@ -662,9 +665,9 @@ input.code {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: var(--gold);
-  background: rgba(245,166,35,0.1);
-  border: 1px solid rgba(245,166,35,0.25);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
   padding: 3px 10px;
   border-radius: 999px;
 }
@@ -689,7 +692,7 @@ input.code {
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--gold);
+  color: var(--accent);
   margin-bottom: 16px;
 }
 
@@ -702,7 +705,7 @@ input.code {
   color: var(--text);
   margin-bottom: 20px;
 }
-.landing-headline-accent { color: var(--gold); }
+.landing-headline-accent { color: var(--accent); }
 
 .landing-subheadline {
   font-size: 15px;
@@ -836,7 +839,7 @@ input.code {
   padding: 0 32px;
   height: 56px;
   border-bottom: 1px solid var(--border);
-  background: rgba(13,15,20,0.95);
+  background: color-mix(in srgb, var(--bg) 95%, transparent);
   backdrop-filter: blur(12px);
   position: sticky;
   top: 0;
@@ -897,9 +900,9 @@ input.code {
   width: 44px;
   height: 44px;
   border-radius: var(--radius);
-  background: rgba(245,166,35,0.1);
-  border: 1px solid rgba(245,166,35,0.2);
-  color: var(--gold);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--accent);
   font-family: 'Playfair Display', Georgia, serif;
   font-size: 20px;
   font-weight: 900;
@@ -919,7 +922,7 @@ input.code {
 .dlc-code {
   font-family: monospace;
   letter-spacing: 0.06em;
-  color: var(--gold);
+  color: var(--accent);
   font-size: 11px;
 }
 .dlc-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
@@ -985,7 +988,7 @@ input.code {
   font-family: 'Playfair Display', Georgia, serif;
   font-size: 28px;
   font-weight: 700;
-  color: var(--gold);
+  color: var(--accent);
 }
 .matchup-vs {
   text-align: center;
@@ -1073,10 +1076,10 @@ input.code {
   transition: background var(--transition);
 }
 .lineup-slot:hover { background: rgba(255,255,255,0.03); }
-.lineup-slot.starter { background: rgba(245,166,35,0.04); }
+.lineup-slot.starter { background: color-mix(in srgb, var(--accent) 4%, transparent); }
 .lineup-slot.captain {
-  background: rgba(245,166,35,0.1);
-  border-left: 3px solid var(--gold);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-left: 3px solid var(--accent);
 }
 .lineup-slot.vice-captain {
   background: rgba(96,165,250,0.06);
@@ -1087,8 +1090,8 @@ input.code {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--gold);
-  color: #000;
+  background: var(--accent);
+  color: var(--ink);
   font-size: 9px;
   font-weight: 900;
   display: flex;
@@ -1101,7 +1104,7 @@ input.code {
   height: 22px;
   border-radius: 50%;
   background: var(--blue);
-  color: #000;
+  color: var(--ink);
   font-size: 9px;
   font-weight: 900;
   display: flex;
@@ -1163,9 +1166,9 @@ tbody tr:last-child td { border-bottom: none; }
   background: var(--bg2);
   color: var(--text-dim);
 }
-.rank-badge.rank-1 { background: var(--gold); color: #000; }
-.rank-badge.rank-2 { background: #9ca3af; color: #000; }
-.rank-badge.rank-3 { background: #cd7f32; color: #000; }
+.rank-badge.rank-1 { background: var(--accent); color: var(--ink); }
+.rank-badge.rank-2 { background: #9ca3af; color: var(--ink); }
+.rank-badge.rank-3 { background: #cd7f32; color: var(--ink); }
 .playoff-yes { color: var(--green); font-weight: 700; }
 .playoff-no  { color: var(--text-muted); }
 
@@ -1185,7 +1188,7 @@ tbody tr:last-child td { border-bottom: none; }
 
 /* ── Muted text ──────────────────────────────────────────────── */
 .muted { color: var(--text-dim); }
-.text-gold { color: var(--gold); }
+.text-gold { color: var(--accent); }
 .text-green { color: var(--green); }
 .text-red { color: var(--red); }
 .text-blue { color: var(--blue); }
@@ -1208,7 +1211,7 @@ tbody tr:last-child td { border-bottom: none; }
   width: 24px;
   height: 24px;
   border: 2px solid var(--border2);
-  border-top-color: var(--gold);
+  border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
   margin: 0 auto 12px;
@@ -1335,7 +1338,7 @@ tbody tr:last-child td { border-bottom: none; }
 /* ── Site header (ESPN-style top bar) ───────────────────────── */
 .site-header {
   background: #0a0c10;
-  border-bottom: 2px solid var(--gold);
+  border-bottom: 2px solid var(--accent);
   height: 52px;
   display: flex;
   align-items: center;
@@ -1403,8 +1406,8 @@ tbody tr:last-child td { border-bottom: none; }
 }
 .league-nav-tab:hover { color: var(--text); background: rgba(255,255,255,0.03); }
 .league-nav-tab.active {
-  color: var(--gold);
-  border-bottom-color: var(--gold);
+  color: var(--accent);
+  border-bottom-color: var(--accent);
   background: transparent;
   font-weight: 700;
 }
@@ -1519,7 +1522,7 @@ tbody tr:last-child td { border-bottom: none; }
 
 .lineup-table tr.starter-row td { }
 .lineup-table tr.bench-row td { opacity: 0.6; }
-.lineup-table tr.captain-row td { background: rgba(245,166,35,0.05); }
+.lineup-table tr.captain-row td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .lineup-table tr.section-header td {
   background: var(--bg2);
   font-size: 10px;
@@ -1594,7 +1597,7 @@ tbody tr:last-child td { border-bottom: none; }
   font-weight: 600;
   white-space: nowrap;
 }
-.stat-cell.gold { color: var(--gold); }
+.stat-cell.gold { color: var(--accent); }
 .stat-cell.dim  { color: var(--text-dim); font-weight: 400; }
 
 /* ── League action bar (below team header) ──────────────────── */

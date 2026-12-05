@@ -14,12 +14,12 @@ function PlayerScoreRow({ player, pts, isCaptain, isVC, isStarter, multiplier })
     <div style={{
       display: "flex", alignItems: "center", gap: 10, padding: "8px 14px",
       borderBottom: "1px solid var(--border)",
-      background: isCaptain ? "rgba(245,166,35,0.06)" : isVC ? "rgba(96,165,250,0.04)" : "transparent",
+      background: isCaptain ? "color-mix(in srgb, var(--accent) 6%, transparent)" : isVC ? "rgba(96,165,250,0.04)" : "transparent",
       opacity: isStarter ? 1 : 0.45,
     }}>
       <div style={{ width: 20, flexShrink: 0 }}>
-        {isCaptain && <div style={{ width: 18, height: 18, borderRadius: "50%", background: "var(--gold)", color: "#000", fontSize: 8, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>C</div>}
-        {isVC    && <div style={{ width: 18, height: 18, borderRadius: "50%", background: "var(--blue)", color: "#000", fontSize: 8, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>V</div>}
+        {isCaptain && <div style={{ width: 18, height: 18, borderRadius: "50%", background: "var(--accent)", color: "var(--ink)", fontSize: 8, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>C</div>}
+        {isVC    && <div style={{ width: 18, height: 18, borderRadius: "50%", background: "var(--blue)", color: "var(--ink)", fontSize: 8, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>V</div>}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 12, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -34,7 +34,7 @@ function PlayerScoreRow({ player, pts, isCaptain, isVC, isStarter, multiplier })
       <div style={{
         fontFamily: "'Playfair Display', Georgia, serif", fontSize: 18, fontWeight: 700,
         minWidth: 36, textAlign: "right",
-        color: effectivePts === null ? "var(--text-muted)" : effectivePts >= 60 ? "var(--gold)" : effectivePts >= 30 ? "var(--green)" : effectivePts < 0 ? "var(--red)" : "var(--text)",
+        color: effectivePts === null ? "var(--text-muted)" : effectivePts >= 60 ? "var(--accent)" : effectivePts >= 30 ? "var(--green)" : effectivePts < 0 ? "var(--red)" : "var(--text)",
       }}>
         {effectivePts !== null ? effectivePts : "—"}
       </div>
@@ -84,7 +84,7 @@ function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squ
     return Math.round(t);
   }, [starterPlayers, captainId, vcId, playerPoints]);
 
-  const color = customColor || "var(--gold)";
+  const color = customColor || "var(--accent)";
   const emoji = customEmoji || "🏏";
 
   return (
@@ -101,7 +101,7 @@ function TeamColumn({ slotId, displayName, customColor, customEmoji, lineup, squ
             <div>
               <div style={{ fontWeight: 700, fontSize: 14, color: isMe ? color : "var(--text)" }}>
                 {displayName || slotId}
-                {isMe && <span className="pill" style={{ marginLeft: 6, fontSize: 8, background: color, color: "#000" }}>You</span>}
+                {isMe && <span className="pill" style={{ marginLeft: 6, fontSize: 8, background: color, color: "var(--ink)" }}>You</span>}
               </div>
               {!lineup && <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 1 }}>No lineup set</div>}
             </div>
@@ -171,7 +171,7 @@ export function MatchupPage({ leagueCode }) {
 
   const getTeamDisplay = (slotId) => ({
     displayName: teamCustom[slotId]?.name  || room?.slots?.[slotId]?.name || slotId,
-    color:       teamCustom[slotId]?.color || "var(--gold)",
+    color:       teamCustom[slotId]?.color || "var(--accent)",
     emoji:       teamCustom[slotId]?.emoji || "🏏",
   });
 
@@ -341,7 +341,7 @@ export function MatchupPage({ leagueCode }) {
 
       {/* Points diagnostic */}
       {selectedMatchup && Object.keys(playerPoints).length === 0 && (
-        <div style={{ padding: "10px 14px", background: "rgba(245,166,35,0.06)", border: "1px solid rgba(245,166,35,0.2)", borderRadius: "var(--radius)", marginBottom: 12, fontSize: 12, color: "var(--text-dim)" }}>
+        <div style={{ padding: "10px 14px", background: "color-mix(in srgb, var(--accent) 6%, transparent)", border: "1px solid color-mix(in srgb, var(--accent) 20%, transparent)", borderRadius: "var(--radius)", marginBottom: 12, fontSize: 12, color: "var(--text-dim)" }}>
           ⏳ No scores yet for Week {week}. Points will appear once the host enters scores or the auto-sync runs during a live match.
         </div>
       )}
@@ -363,8 +363,8 @@ export function MatchupPage({ leagueCode }) {
                 display: "grid", gridTemplateColumns: "1fr auto 1fr",
                 gap: 12, alignItems: "center",
                 cursor: "pointer",
-                background: isSelected ? "rgba(245,166,35,0.08)" : isMyMatch ? "rgba(245,166,35,0.04)" : "transparent",
-                outline: isSelected ? "1px solid rgba(245,166,35,0.3)" : "none",
+                background: isSelected ? "color-mix(in srgb, var(--accent) 8%, transparent)" : isMyMatch ? "color-mix(in srgb, var(--accent) 4%, transparent)" : "transparent",
+                outline: isSelected ? "1px solid color-mix(in srgb, var(--accent) 30%, transparent)" : "none",
                 borderRadius: isSelected ? "var(--radius-sm)" : 0,
                 transition: "background 0.1s",
               }}>

@@ -275,7 +275,7 @@ function Dashboard({ user, onOpenLeague }) {
   const logout = async () => { try { await signOut(auth); } catch { /* ignore */ } };
 
   const PHASE_LABEL = { draft: "Drafting", season: "Live", complete: "Complete" };
-  const PHASE_DOT   = { draft: "var(--gold)", season: "var(--green)", complete: "var(--text-muted)" };
+  const PHASE_DOT   = { draft: "var(--accent)", season: "var(--green)", complete: "var(--text-muted)" };
 
   return (
     <div className="dashboard-page">
@@ -410,7 +410,7 @@ function Dashboard({ user, onOpenLeague }) {
               Create League
             </button>
             {createStatus && (
-              <div style={{ marginTop: 10, fontSize: 13, color: "var(--gold)" }}>{createStatus}</div>
+              <div style={{ marginTop: 10, fontSize: 13, color: "var(--accent)" }}>{createStatus}</div>
             )}
           </div>
         )}
@@ -530,7 +530,7 @@ export default function App() {
         <div className="site-header-right">
           <span style={{
             fontSize: 10, fontFamily: "monospace", letterSpacing: "0.08em",
-            color: "var(--gold)", background: "rgba(245,166,35,0.1)",
+            color: "var(--accent)", background: "color-mix(in srgb, var(--accent) 10%, transparent)",
             padding: "2px 7px", borderRadius: 4,
           }}>{normalizedCode}</span>
           {isDraftOver && <span className="pill green" style={{ fontSize: 9 }}>Season Live</span>}

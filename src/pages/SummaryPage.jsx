@@ -4,12 +4,12 @@ import React, { useMemo } from "react";
 function StatCard({ icon, label, value, sub, gold }) {
   return (
     <div className="stat-card" style={{
-      border: gold ? "1px solid rgba(245,166,35,0.35)" : undefined,
-      background: gold ? "rgba(245,166,35,0.06)" : undefined,
+      border: gold ? "1px solid color-mix(in srgb, var(--accent) 35%, transparent)" : undefined,
+      background: gold ? "color-mix(in srgb, var(--accent) 6%, transparent)" : undefined,
     }}>
       <div style={{ fontSize: 22, marginBottom: 6 }}>{icon}</div>
       <div className="stat-label">{label}</div>
-      <div className="stat-value" style={{ fontSize: 18, color: gold ? "var(--gold)" : "var(--text)" }}>
+      <div className="stat-value" style={{ fontSize: 18, color: gold ? "var(--accent)" : "var(--text)" }}>
         {value || "—"}
       </div>
       {sub && <div className="stat-sub">{sub}</div>}
@@ -145,14 +145,14 @@ export function SummaryPage({ league, room }) {
       {champion && (
         <div style={{
           textAlign: "center", padding: "24px 16px",
-          background: "linear-gradient(135deg, rgba(245,166,35,0.12), rgba(245,166,35,0.04))",
-          border: "1px solid rgba(245,166,35,0.3)",
+          background: "linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 4%, transparent))",
+          border: "1px solid color-mix(in srgb, var(--accent) 30%, transparent)",
           borderRadius: "var(--radius-lg)", marginBottom: 16,
         }}>
           <div style={{ fontSize: 48, marginBottom: 8 }}>🏆</div>
           <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase",
-            color: "var(--gold)", marginBottom: 4 }}>Champion</div>
-          <div style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: 32, fontWeight: 900, color: "var(--gold)" }}>
+            color: "var(--accent)", marginBottom: 4 }}>Champion</div>
+          <div style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: 32, fontWeight: 900, color: "var(--accent)" }}>
             {champion}
           </div>
         </div>
@@ -204,7 +204,7 @@ export function SummaryPage({ league, room }) {
                 <td style={{ textAlign: "center", color: "var(--text-dim)" }}>{r.ties}</td>
                 <td style={{ textAlign: "right", fontWeight: 600 }}>{r.pf}</td>
                 <td style={{ textAlign: "right", color: "var(--text-dim)" }}>{r.pa}</td>
-                <td style={{ textAlign: "right", fontWeight: 700, color: "var(--gold)" }}>
+                <td style={{ textAlign: "right", fontWeight: 700, color: "var(--accent)" }}>
                   {teamSeasonTotals[r.team]?.total ?? "—"}
                 </td>
               </tr>
@@ -292,14 +292,14 @@ export function SummaryPage({ league, room }) {
                       return (
                         <td key={w} style={{
                           textAlign: "center", fontSize: 12,
-                          color: pts === undefined ? "var(--text-muted)" : isMax ? "var(--gold)" : "var(--text)",
+                          color: pts === undefined ? "var(--text-muted)" : isMax ? "var(--accent)" : "var(--text)",
                           fontWeight: isMax ? 700 : 400,
                         }}>
                           {pts ?? "—"}
                         </td>
                       );
                     })}
-                    <td style={{ textAlign: "right", fontWeight: 700, color: "var(--gold)" }}>
+                    <td style={{ textAlign: "right", fontWeight: 700, color: "var(--accent)" }}>
                       {data.total}
                     </td>
                   </tr>

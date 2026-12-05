@@ -113,7 +113,7 @@ export function SeasonPage({ leagueCode }) {
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {FANTASY_WEEKS.map(w => (
                 <button key={w.week} className="mini" onClick={() => setWeekFromIPL(w.week)}
-                  style={{ fontSize: 10, outline: w.week === currentIPLWeek ? "1.5px solid var(--gold)" : undefined }}>
+                  style={{ fontSize: 10, outline: w.week === currentIPLWeek ? "1.5px solid var(--accent)" : undefined }}>
                   {w.label}
                 </button>
               ))}
@@ -183,7 +183,7 @@ export function SeasonPage({ leagueCode }) {
                   fontFamily: "'Playfair Display', Georgia, serif",
                   fontSize: 20,
                   fontWeight: 700,
-                  color: i === 0 ? "var(--gold)" : "var(--text)",
+                  color: i === 0 ? "var(--accent)" : "var(--text)",
                 }}>
                   {pts}
                   <span style={{ fontSize: 11, color: "var(--text-dim)", marginLeft: 4 }}>pts</span>

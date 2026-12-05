@@ -77,7 +77,7 @@ export function StandingsPage({ leagueCode }) {
 
   const getTeamDisplay = (slotId) => ({
     name:   teamCustom[slotId]?.name   || room?.slots?.[slotId]?.name || slotId,
-    color:  teamCustom[slotId]?.color  || "var(--gold)",
+    color:  teamCustom[slotId]?.color  || "var(--accent)",
     emoji:  teamCustom[slotId]?.emoji  || "🏏",
     imgUrl: teamCustom[slotId]?.imgUrl || null,
     abbr:   teamCustom[slotId]?.abbr   || slotId,
@@ -175,7 +175,7 @@ export function StandingsPage({ leagueCode }) {
                     {isLastPlayoff && idx < rows.length - 1 && (
                       <tr>
                         <td colSpan={10} style={{ padding: "2px 12px" }}>
-                          <div style={{ borderBottom: "1px dashed rgba(245,166,35,0.3)", fontSize: 9, color: "var(--gold)", textAlign: "center", letterSpacing: "0.1em" }}>
+                          <div style={{ borderBottom: "1px dashed color-mix(in srgb, var(--accent) 30%, transparent)", fontSize: 9, color: "var(--accent)", textAlign: "center", letterSpacing: "0.1em" }}>
                             ── PLAYOFF LINE ──
                           </div>
                         </td>

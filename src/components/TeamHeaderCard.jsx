@@ -26,7 +26,7 @@ export function TeamHeaderCard({ leagueCode, onTabChange }) {
 
   const teamCustom = mySlot ? (room?.teamCustom?.[mySlot] || {}) : {};
   const displayName = teamCustom.name || room?.slots?.[mySlot]?.name || mySlot || "My Team";
-  const color  = teamCustom.color  || "var(--gold)";
+  const color  = teamCustom.color  || "var(--accent)";
   const emoji  = teamCustom.emoji  || "🏏";
   const imgUrl = teamCustom.imgUrl || "";
 

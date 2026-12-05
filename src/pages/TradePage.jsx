@@ -7,13 +7,13 @@ import { proposeTrade, respondTrade, subscribeTrades } from "../services/tradeAp
 
 function PlayerPill({ player, selected, onClick, side }) {
   const teamColor = IPL_TEAMS[player?.team]?.color || "var(--text-dim)";
-  const selColor  = side === "offer" ? "var(--gold)" : "var(--blue)";
+  const selColor  = side === "offer" ? "var(--accent)" : "var(--blue)";
   return (
     <div onClick={onClick} style={{
       padding: "7px 12px", cursor: "pointer",
       display: "flex", alignItems: "center", gap: 8,
       borderBottom: "1px solid var(--border)",
-      background: selected ? (side === "offer" ? "rgba(245,166,35,0.08)" : "rgba(96,165,250,0.08)") : "transparent",
+      background: selected ? (side === "offer" ? "color-mix(in srgb, var(--accent) 8%, transparent)" : "rgba(96,165,250,0.08)") : "transparent",
       borderLeft: selected ? `3px solid ${selColor}` : "3px solid transparent",
       transition: "background 0.1s",
     }}>
@@ -30,7 +30,7 @@ function TradeCard({ trade, mySlot, playerMap, teamDisplayName, onAccept, onReje
   const isIncoming  = trade.toTeam   === mySlot && trade.status === "pending";
   const isOutgoing  = trade.fromTeam === mySlot && trade.status === "pending";
   const statusColor = {
-    pending:   "var(--gold)",
+    pending:   "var(--accent)",
     accepted:  "var(--green)",
     rejected:  "var(--red)",
     cancelled: "var(--text-muted)",
@@ -62,7 +62,7 @@ function TradeCard({ trade, mySlot, playerMap, teamDisplayName, onAccept, onReje
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0 }}>
         {/* Offered (fromTeam gives) */}
         <div style={{ borderRight: "1px solid var(--border)", padding: "10px 14px" }}>
-          <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: "0.08em", color: "var(--gold)",
+          <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: "0.08em", color: "var(--accent)",
             textTransform: "uppercase", marginBottom: 8 }}>
             {dn(trade.fromTeam)} sends
           </div>
@@ -262,7 +262,7 @@ export function TradePage({ leagueCode }) {
         </div>
         {status && (
           <div style={{ padding: "8px 16px", borderTop: "1px solid var(--border)", fontSize: 13,
-            color: status.startsWith("✓") ? "var(--green)" : status.startsWith("Failed") ? "var(--red)" : "var(--gold)" }}>
+            color: status.startsWith("✓") ? "var(--green)" : status.startsWith("Failed") ? "var(--red)" : "var(--accent)" }}>
             {status}
           </div>
         )}

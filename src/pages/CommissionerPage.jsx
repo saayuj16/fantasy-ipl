@@ -179,7 +179,7 @@ export function CommissionerPage({ leagueCode }) {
       <Section title="Week Control" icon="📅">
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <div style={{ fontSize: 14 }}>
-            Current week: <strong style={{ color: "var(--gold)" }}>Week {currentWeek}</strong>
+            Current week: <strong style={{ color: "var(--accent)" }}>Week {currentWeek}</strong>
           </div>
           <button className="primary" onClick={advanceWeek} style={{ fontSize: 12 }}>
             Advance to Week {currentWeek + 1} →

@@ -133,15 +133,15 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
                 style={{
                   display: "flex", alignItems: "center", justifyContent: "space-between",
                   width: "100%", padding: "10px 16px",
-                  background: tab === key ? "rgba(245,166,35,0.1)" : "transparent",
-                  color: tab === key ? "var(--gold)" : "var(--text)",
+                  background: tab === key ? "color-mix(in srgb, var(--accent) 10%, transparent)" : "transparent",
+                  color: tab === key ? "var(--accent)" : "var(--text)",
                   border: "none", borderBottom: "1px solid var(--border)",
                   fontFamily: "'DM Sans', sans-serif", fontSize: 13,
                   fontWeight: tab === key ? 700 : 500,
                   cursor: "pointer", textAlign: "left", borderRadius: 0,
                 }}
                 onMouseEnter={e => { if (tab !== key) e.currentTarget.style.background = "rgba(255,255,255,0.04)"; }}
-                onMouseLeave={e => { e.currentTarget.style.background = tab === key ? "rgba(245,166,35,0.1)" : "transparent"; }}
+                onMouseLeave={e => { e.currentTarget.style.background = tab === key ? "color-mix(in srgb, var(--accent) 10%, transparent)" : "transparent"; }}
               >
                 {label}
                 {key === "trades" && incomingTrades > 0 && (

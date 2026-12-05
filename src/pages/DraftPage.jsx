@@ -784,7 +784,7 @@ export function DraftPage({ leagueCode }) {
           Join Draft Room
         </div>
         <div style={{ color: "var(--text-dim)", fontSize: 13, marginBottom: 20 }}>
-          League: <span style={{ color: "var(--gold)", fontFamily: "monospace", letterSpacing: "0.08em" }}>{leagueCode}</span>
+          League: <span style={{ color: "var(--accent)", fontFamily: "monospace", letterSpacing: "0.08em" }}>{leagueCode}</span>
           {" · "}Phase: <strong>{activeLeague?.phase || "draft"}</strong>
         </div>
 
@@ -799,7 +799,7 @@ export function DraftPage({ leagueCode }) {
         />
 
         <div style={{ fontSize: 12, color: "var(--text-dim)", marginBottom: 16 }}>
-          <span style={{ color: "var(--gold)" }}>●</span> You'll be automatically assigned to the next open slot.
+          <span style={{ color: "var(--accent)" }}>●</span> You'll be automatically assigned to the next open slot.
           {previewRoom && (
             <span style={{ marginLeft: 8 }}>
               {teamCount - Object.values(previewRoom?.slots || {}).filter(s => s?.claimedBy).length} slots remaining.

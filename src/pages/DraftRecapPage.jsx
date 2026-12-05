@@ -163,12 +163,12 @@ export function DraftRecapPage({ leagueCode, room, league }) {
       {!seasonStarted && isHost && (
         <div style={{
           padding: "16px 20px", marginBottom: 12,
-          background: "rgba(245,166,35,0.08)", border: "1px solid rgba(245,166,35,0.3)",
+          background: "color-mix(in srgb, var(--accent) 8%, transparent)", border: "1px solid color-mix(in srgb, var(--accent) 30%, transparent)",
           borderRadius: "var(--radius)", display: "flex", alignItems: "center",
           justifyContent: "space-between", gap: 12, flexWrap: "wrap",
         }}>
           <div>
-            <div style={{ fontWeight: 700, color: "var(--gold)", marginBottom: 3 }}>
+            <div style={{ fontWeight: 700, color: "var(--accent)", marginBottom: 3 }}>
               🏆 Draft complete — start the season!
             </div>
             <div style={{ fontSize: 13, color: "var(--text-dim)" }}>
@@ -190,7 +190,7 @@ export function DraftRecapPage({ leagueCode, room, league }) {
       {!seasonStarted && !isHost && (
         <div style={{
           padding: "14px 16px", marginBottom: 12,
-          background: "rgba(245,166,35,0.06)", border: "1px solid rgba(245,166,35,0.2)",
+          background: "color-mix(in srgb, var(--accent) 6%, transparent)", border: "1px solid color-mix(in srgb, var(--accent) 20%, transparent)",
           borderRadius: "var(--radius)", fontSize: 13, color: "var(--text-dim)",
         }}>
           ⏳ Waiting for the host to start the season…
@@ -288,11 +288,11 @@ export function DraftRecapPage({ leagueCode, room, league }) {
                 onClick={() => setSelectedTeam(t.name)}
                 style={{
                   width: "100%", textAlign: "left", padding: "11px 14px",
-                  background: activeTeam === t.name ? "rgba(245,166,35,0.1)" : "transparent",
+                  background: activeTeam === t.name ? "color-mix(in srgb, var(--accent) 10%, transparent)" : "transparent",
                   border: "none",
                   borderBottom: "1px solid var(--border)",
-                  borderLeft: activeTeam === t.name ? "3px solid var(--gold)" : "3px solid transparent",
-                  color: activeTeam === t.name ? "var(--gold)" : "var(--text)",
+                  borderLeft: activeTeam === t.name ? "3px solid var(--accent)" : "3px solid transparent",
+                  color: activeTeam === t.name ? "var(--accent)" : "var(--text)",
                   fontWeight: activeTeam === t.name ? 700 : 500,
                   fontSize: 13,
                   cursor: "pointer",

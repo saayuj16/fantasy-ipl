@@ -123,7 +123,7 @@ function PlayerModal({ player, stats, onClose }) {
           <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase",
             color: "var(--text-muted)", marginBottom: 10 }}>Fantasy Points</div>
           <div style={{ display: "flex", gap: 20, alignItems: "center", flexWrap: "wrap" }}>
-            <StatBadge label="Total"   value={totalPts || "—"} color="var(--gold)" />
+            <StatBadge label="Total"   value={totalPts || "—"} color="var(--accent)" />
             <StatBadge label="Avg/Wk"  value={avgPts}          color="var(--green)" />
             <StatBadge label="Best"    value={bestPts}          color="var(--blue)" />
             <StatBadge label="Last"    value={lastPts} />
@@ -144,11 +144,11 @@ function PlayerModal({ player, stats, onClose }) {
               {weeklyPts.map(({ week, pts }) => (
                 <div key={week} style={{
                   minWidth: 36, padding: "4px 6px", borderRadius: 4, textAlign: "center",
-                  background: pts >= 60 ? "rgba(245,166,35,0.15)" : pts >= 30 ? "rgba(74,222,128,0.1)" : "var(--bg2)",
-                  border: `1px solid ${pts >= 60 ? "rgba(245,166,35,0.3)" : pts >= 30 ? "rgba(74,222,128,0.2)" : "var(--border)"}`,
+                  background: pts >= 60 ? "color-mix(in srgb, var(--accent) 15%, transparent)" : pts >= 30 ? "rgba(74,222,128,0.1)" : "var(--bg2)",
+                  border: `1px solid ${pts >= 60 ? "color-mix(in srgb, var(--accent) 30%, transparent)" : pts >= 30 ? "rgba(74,222,128,0.2)" : "var(--border)"}`,
                 }}>
                   <div style={{ fontSize: 13, fontWeight: 700,
-                    color: pts >= 60 ? "var(--gold)" : pts >= 30 ? "var(--green)" : "var(--text)" }}>
+                    color: pts >= 60 ? "var(--accent)" : pts >= 30 ? "var(--green)" : "var(--text)" }}>
                     {pts}
                   </div>
                   <div style={{ fontSize: 8, color: "var(--text-muted)" }}>W{week}</div>
@@ -167,7 +167,7 @@ function PlayerModal({ player, stats, onClose }) {
               {totRuns > 0 && <StatBadge label="Runs" value={totRuns} color="var(--blue)" />}
               {totBalls > 0 && <StatBadge label="SR" value={batAvg} />}
               {totFours > 0 && <StatBadge label="4s" value={totFours} />}
-              {totSixes > 0 && <StatBadge label="6s" value={totSixes} color="var(--gold)" />}
+              {totSixes > 0 && <StatBadge label="6s" value={totSixes} color="var(--accent)" />}
               {totWkts > 0 && <StatBadge label="Wkts" value={totWkts} color="var(--green)" />}
               {totOvers > 0 && <StatBadge label="Econ" value={econ} />}
               {totCatches > 0 && <StatBadge label="Ct/St" value={totCatches} />}
@@ -181,13 +181,13 @@ function PlayerModal({ player, stats, onClose }) {
             color: "var(--text-muted)", marginBottom: 8 }}>Ownership</div>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <div style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: 28, fontWeight: 700,
-              color: ownerPct > 50 ? "var(--gold)" : "var(--text)" }}>
+              color: ownerPct > 50 ? "var(--accent)" : "var(--text)" }}>
               {ownerPct}%
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ background: "var(--bg2)", borderRadius: 4, height: 6, overflow: "hidden" }}>
                 <div style={{ height: "100%", width: `${ownerPct}%`, borderRadius: 4,
-                  background: ownerPct > 50 ? "var(--gold)" : "var(--green)",
+                  background: ownerPct > 50 ? "var(--accent)" : "var(--green)",
                   transition: "width 0.3s ease" }} />
               </div>
               {ownerTeams.length > 0 && (
@@ -390,13 +390,13 @@ export function PlayersPage({ league, room }) {
                 {/* Total pts */}
                 <div style={{ textAlign: "right", fontFamily: "'Playfair Display', Georgia, serif",
                   fontSize: 18, fontWeight: 700,
-                  color: totalPts >= 200 ? "var(--gold)" : totalPts >= 100 ? "var(--green)" : "var(--text)" }}>
+                  color: totalPts >= 200 ? "var(--accent)" : totalPts >= 100 ? "var(--green)" : "var(--text)" }}>
                   {totalPts || "—"}
                 </div>
 
                 {/* Last week */}
                 <div style={{ textAlign: "right", fontSize: 13, fontWeight: 600,
-                  color: lastPts === null ? "var(--text-muted)" : lastPts >= 60 ? "var(--gold)" : lastPts >= 30 ? "var(--green)" : "var(--text)" }}>
+                  color: lastPts === null ? "var(--text-muted)" : lastPts >= 60 ? "var(--accent)" : lastPts >= 30 ? "var(--green)" : "var(--text)" }}>
                   {lastPts ?? "—"}
                 </div>
 
@@ -405,7 +405,7 @@ export function PlayersPage({ league, room }) {
 
                 {/* Own% */}
                 <div style={{ textAlign: "right", fontSize: 12,
-                  color: ownerPct > 50 ? "var(--gold)" : "var(--text-dim)" }}>
+                  color: ownerPct > 50 ? "var(--accent)" : "var(--text-dim)" }}>
                   {ownerPct}%
                 </div>
 

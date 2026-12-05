@@ -974,16 +974,16 @@ export function ScoreEntryPage({ leagueCode }) {
         <div style={{ height: 4, background: "var(--border2)", borderRadius: 2, marginBottom: 6, overflow: "hidden" }}>
           <div style={{
             height: "100%", borderRadius: 2, transition: "width 0.3s",
-            background: syncProgress.msg?.startsWith("✓") ? "var(--green)" : "var(--gold)",
+            background: syncProgress.msg?.startsWith("✓") ? "var(--green)" : "var(--accent)",
             width: `${Math.round((syncProgress.done / syncProgress.total) * 100)}%`,
           }} />
         </div>
       )}
       <div style={{
         fontSize: 12, padding: "6px 10px", borderRadius: "var(--radius-sm)", border: "1px solid",
-        background:    syncProgress.msg?.startsWith("✓") ? "rgba(74,222,128,0.08)"  : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "rgba(248,113,113,0.08)"  : "rgba(245,166,35,0.08)",
-        color:         syncProgress.msg?.startsWith("✓") ? "var(--green)"            : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "var(--red)"               : "var(--gold)",
-        borderColor:   syncProgress.msg?.startsWith("✓") ? "rgba(74,222,128,0.2)"   : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "rgba(248,113,113,0.2)"   : "rgba(245,166,35,0.2)",
+        background:    syncProgress.msg?.startsWith("✓") ? "rgba(74,222,128,0.08)"  : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "rgba(248,113,113,0.08)"  : "color-mix(in srgb, var(--accent) 8%, transparent)",
+        color:         syncProgress.msg?.startsWith("✓") ? "var(--green)"            : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "var(--red)"               : "var(--accent)",
+        borderColor:   syncProgress.msg?.startsWith("✓") ? "rgba(74,222,128,0.2)"   : syncProgress.msg?.startsWith("✗") || syncProgress.msg?.startsWith("⚠") ? "rgba(248,113,113,0.2)"   : "color-mix(in srgb, var(--accent) 20%, transparent)",
       }}>
         {syncProgress.total > 0 && `${syncProgress.done}/${syncProgress.total} · `}{syncProgress.msg}
       </div>
@@ -995,7 +995,7 @@ export function ScoreEntryPage({ leagueCode }) {
           {bulkResults.map((r, i) => (
             <div key={i} style={{ display: "flex", gap: 8 }}>
               <span style={{ color: "var(--text-muted)", minWidth: 54, fontFamily: "monospace", flexShrink: 0 }}>{r.id}</span>
-              <span style={{ color: r.status === "ok" ? "var(--green)" : r.status === "error" ? "var(--red)" : "var(--gold)" }}>
+              <span style={{ color: r.status === "ok" ? "var(--green)" : r.status === "error" ? "var(--red)" : "var(--accent)" }}>
                 {r.status === "ok" ? "✓" : r.status === "error" ? "✗" : "–"} {r.msg}
               </span>
             </div>
@@ -1014,7 +1014,7 @@ export function ScoreEntryPage({ leagueCode }) {
             <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'Playfair Display', Georgia, serif" }}>
               Score Entry
               {apiStatus === "live" && <span style={{ marginLeft: 10, fontSize: 11, color: "var(--green)", fontFamily: "sans-serif", fontWeight: 700 }}>● LIVE</span>}
-              {apiStatus === "pulling" && <span style={{ marginLeft: 10, fontSize: 11, color: "var(--gold)", fontFamily: "sans-serif" }}>● Connecting…</span>}
+              {apiStatus === "pulling" && <span style={{ marginLeft: 10, fontSize: 11, color: "var(--accent)", fontFamily: "sans-serif" }}>● Connecting…</span>}
             </div>
             <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 2 }}>
               {lastPoll ? `Updated ${lastPoll.toLocaleTimeString()}` : "Stats auto-save as you type"}
@@ -1095,14 +1095,14 @@ export function ScoreEntryPage({ leagueCode }) {
                 return (
                   <div style={{
                     fontSize: 12, padding: "5px 10px", borderRadius: "var(--radius-sm)",
-                    background: isCrossWeek ? "rgba(245,166,35,0.12)" : "rgba(245,166,35,0.07)",
-                    border: `1px solid ${isCrossWeek ? "rgba(245,166,35,0.4)" : "rgba(245,166,35,0.2)"}`,
+                    background: isCrossWeek ? "color-mix(in srgb, var(--accent) 12%, transparent)" : "color-mix(in srgb, var(--accent) 7%, transparent)",
+                    border: `1px solid ${isCrossWeek ? "color-mix(in srgb, var(--accent) 40%, transparent)" : "color-mix(in srgb, var(--accent) 20%, transparent)"}`,
                     color: "var(--text-dim)", display: "flex", alignItems: "center", gap: 8,
                   }}>
-                    {isCrossWeek && <span style={{ fontWeight: 700, color: "var(--gold)" }}>Cross-week:</span>}
-                    <span>M{iplFixture.match} · {iplFixture.home} → <strong style={{ color: "var(--gold)" }}>Wk {hw}</strong></span>
+                    {isCrossWeek && <span style={{ fontWeight: 700, color: "var(--accent)" }}>Cross-week:</span>}
+                    <span>M{iplFixture.match} · {iplFixture.home} → <strong style={{ color: "var(--accent)" }}>Wk {hw}</strong></span>
                     <span style={{ opacity: 0.3 }}>·</span>
-                    <span>{iplFixture.away} → <strong style={{ color: "var(--gold)" }}>Wk {aw}</strong></span>
+                    <span>{iplFixture.away} → <strong style={{ color: "var(--accent)" }}>Wk {aw}</strong></span>
                     <button className="mini" onClick={() => { setIplMatchNum(""); setSelectedMatch(""); setStats({}); setStatus(""); }}
                       type="button" style={{ marginLeft: "auto", fontSize: 10 }}>✕ Clear</button>
                   </div>
@@ -1111,7 +1111,7 @@ export function ScoreEntryPage({ leagueCode }) {
 
               {/* No fixture auto-detected yet but a Cricbuzz match is chosen */}
               {(selectedMatch || manualMatchId.trim()) && !iplFixture && (
-                <div style={{ fontSize: 12, color: "var(--gold)" }}>
+                <div style={{ fontSize: 12, color: "var(--accent)" }}>
                   ⚠ Couldn't match this to a fixture automatically — use the IPL Match selector below.
                 </div>
               )}
@@ -1193,8 +1193,8 @@ export function ScoreEntryPage({ leagueCode }) {
                   const aw = gameRoundToFantasyWeek(iplFixture.awayGame);
                   return (
                     <span style={{ fontSize: 12, color: "var(--text-dim)" }}>
-                      {iplFixture.home} → <strong style={{ color: "var(--gold)" }}>Wk {hw}</strong>
-                      {hw !== aw && <> · {iplFixture.away} → <strong style={{ color: "var(--gold)" }}>Wk {aw}</strong></>}
+                      {iplFixture.home} → <strong style={{ color: "var(--accent)" }}>Wk {hw}</strong>
+                      {hw !== aw && <> · {iplFixture.away} → <strong style={{ color: "var(--accent)" }}>Wk {aw}</strong></>}
                     </span>
                   );
                 })()}
@@ -1211,7 +1211,7 @@ export function ScoreEntryPage({ leagueCode }) {
 
         {status && (
           <div style={{ padding: "8px 16px", fontSize: 13, borderTop: "1px solid var(--border)",
-            color: status.startsWith("✓") ? "var(--green)" : status.startsWith("⚠") ? "var(--gold)" : "var(--text)" }}>
+            color: status.startsWith("✓") ? "var(--green)" : status.startsWith("⚠") ? "var(--warn)" : "var(--text)" }}>
             {status}
           </div>
         )}
@@ -1231,7 +1231,7 @@ export function ScoreEntryPage({ leagueCode }) {
             <div style={{ fontSize: 12, color: "var(--text-dim)", lineHeight: 1.6 }}>
               Go to <strong style={{ color: "var(--text)" }}>cricbuzz.com</strong>, open each completed IPL match scorecard,
               and copy the number from the URL:
-              <code style={{ marginLeft: 6, fontSize: 11, color: "var(--gold)" }}>/live-cricket-scorecard/<strong>149618</strong>/...</code>
+              <code style={{ marginLeft: 6, fontSize: 11, color: "var(--accent)" }}>/live-cricket-scorecard/<strong>149618</strong>/...</code>
               <br />
               Paste all the IDs below — the system auto-detects which fixture each scorecard belongs to.
               No need to match them to matches manually.
@@ -1289,7 +1289,7 @@ export function ScoreEntryPage({ leagueCode }) {
                 {bulkResults.map((r, i) => (
                   <div key={i} style={{ display: "flex", gap: 8 }}>
                     <span style={{ color: "var(--text-muted)", minWidth: 54, fontFamily: "monospace" }}>{r.id}</span>
-                    <span style={{ color: r.status === "ok" ? "var(--green)" : r.status === "error" ? "var(--red)" : "var(--gold)" }}>
+                    <span style={{ color: r.status === "ok" ? "var(--green)" : r.status === "error" ? "var(--red)" : "var(--accent)" }}>
                       {r.status === "ok" ? "✓" : r.status === "error" ? "✗" : "–"} {r.msg}
                     </span>
                   </div>
@@ -1354,15 +1354,15 @@ export function ScoreEntryPage({ leagueCode }) {
               gap: 5, padding: "6px 14px",
               borderBottom: "1px solid var(--border)",
               alignItems: "center",
-              background: fromApi ? "rgba(74,222,128,0.03)" : hasData ? "rgba(245,166,35,0.03)" : "transparent",
+              background: fromApi ? "rgba(74,222,128,0.03)" : hasData ? "color-mix(in srgb, var(--accent) 3%, transparent)" : "transparent",
             }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 12, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {player.name}
                   {fromApi && <span style={{ marginLeft: 5, fontSize: 8, color: "var(--green)", fontWeight: 700 }}>LIVE</span>}
                   {isCrossWeekMatch && (
-                    <span style={{ marginLeft: 5, fontSize: 8, color: "var(--gold)", fontWeight: 700,
-                      background: "rgba(245,166,35,0.12)", padding: "1px 4px", borderRadius: 3 }}>
+                    <span style={{ marginLeft: 5, fontSize: 8, color: "var(--accent)", fontWeight: 700,
+                      background: "color-mix(in srgb, var(--accent) 12%, transparent)", padding: "1px 4px", borderRadius: 3 }}>
                       W{playerWeek}
                     </span>
                   )}
@@ -1378,7 +1378,7 @@ export function ScoreEntryPage({ leagueCode }) {
               <div style={{ textAlign: "center" }}>
                 <input type="checkbox" checked={!!stat.bat.out}
                   onChange={e => updateStat(player.id, "bat", "out", e.target.checked)}
-                  style={{ width: 15, height: 15, accentColor: "var(--gold)", cursor: "pointer" }} />
+                  style={{ width: 15, height: 15, accentColor: "var(--accent)", cursor: "pointer" }} />
               </div>
 
               <StatInput value={stat.bowl.overs}   onChange={v => updateStat(player.id, "bowl", "overs",   v)} />
@@ -1396,7 +1396,7 @@ export function ScoreEntryPage({ leagueCode }) {
                 textAlign: "right", fontWeight: 700, fontSize: 15,
                 fontFamily: "'Playfair Display', Georgia, serif",
                 color: pts === null ? "var(--text-muted)"
-                     : pts >= 60   ? "var(--gold)"
+                     : pts >= 60   ? "var(--accent)"
                      : pts >= 30   ? "var(--green)"
                      : pts < 0     ? "var(--red)" : "var(--text)",
               }}>

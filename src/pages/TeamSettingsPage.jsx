@@ -5,7 +5,7 @@ import { ref as dbRef, onValue, update } from "firebase/database";
 import { TeamLogo } from "../components/TeamLogo";
 
 const PRESET_COLORS = [
-  "#f5a623","#4ade80","#60a5fa","#f87171","#c084fc",
+  "#45b36b","#f5a623","#4ade80","#60a5fa","#f87171","#c084fc",
   "#fb923c","#34d399","#38bdf8","#f472b6","#a3e635",
   "#facc15","#e879f9","#2dd4bf","#f43f5e","#818cf8",
 ];
@@ -26,7 +26,7 @@ export function TeamSettingsPage({ leagueCode }) {
   const [previewUrl,  setPreviewUrl]  = useState(null); // local preview before upload
 
   const [teamName,  setTeamName]  = useState("");
-  const [teamColor, setTeamColor] = useState("#f5a623");
+  const [teamColor, setTeamColor] = useState("#45b36b");
   const [teamEmoji, setTeamEmoji] = useState("🏏");
   const [teamAbbr,  setTeamAbbr]  = useState("");
   const [teamImg,   setTeamImg]   = useState(""); // stored URL
@@ -52,7 +52,7 @@ export function TeamSettingsPage({ leagueCode }) {
   useEffect(() => {
     if (!mySlot) return;
     setTeamName(myCustom?.name  || mySlot || "");
-    setTeamColor(myCustom?.color || "#f5a623");
+    setTeamColor(myCustom?.color || "#45b36b");
     setTeamEmoji(myCustom?.emoji || "🏏");
     setTeamAbbr(myCustom?.abbr   || (mySlot ? mySlot.replace("Team ", "T") : ""));
     setTeamImg(myCustom?.imgUrl  || "");
@@ -251,8 +251,8 @@ export function TeamSettingsPage({ leagueCode }) {
                   <div key={e} onClick={() => { setTeamEmoji(e); setStatus(""); }} style={{
                     width: 38, height: 38, borderRadius: "var(--radius-sm)", cursor: "pointer",
                     display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20,
-                    background: teamEmoji === e ? "rgba(245,166,35,0.15)" : "var(--bg2)",
-                    border: teamEmoji === e ? "1px solid var(--gold)" : "1px solid var(--border)",
+                    background: teamEmoji === e ? "color-mix(in srgb, var(--accent) 15%, transparent)" : "var(--bg2)",
+                    border: teamEmoji === e ? "1px solid var(--accent)" : "1px solid var(--border)",
                   }}>
                     {e}
                   </div>
@@ -289,13 +289,13 @@ export function TeamSettingsPage({ leagueCode }) {
             <div key={slot} style={{
               padding: "10px 14px", borderBottom: "1px solid var(--border)",
               display: "flex", alignItems: "center", gap: 10,
-              background: isMe ? "rgba(245,166,35,0.04)" : "transparent",
+              background: isMe ? "color-mix(in srgb, var(--accent) 4%, transparent)" : "transparent",
             }}>
               <TeamLogo imgUrl={custom.imgUrl} emoji={custom.emoji} name={name} color={color} size={34} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 13, color: isMe ? "var(--gold)" : "var(--text)" }}>
+                <div style={{ fontWeight: 700, fontSize: 13, color: isMe ? "var(--accent)" : "var(--text)" }}>
                   {name}
-                  {isMe && <span style={{ marginLeft: 6, fontSize: 10, color: "var(--gold)" }}>← you</span>}
+                  {isMe && <span style={{ marginLeft: 6, fontSize: 10, color: "var(--accent)" }}>← you</span>}
                 </div>
                 <span style={{ background: `${color}22`, color, padding: "1px 5px", borderRadius: 3, fontWeight: 800, letterSpacing: "0.06em", fontSize: 9 }}>
                   {custom.abbr || slot.replace("Team ", "T")}

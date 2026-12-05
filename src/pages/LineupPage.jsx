@@ -47,8 +47,8 @@ const SLOT_LABELS = {
   bowl1: { short: "BOWL", color: "var(--green)"  },
   bowl2: { short: "BOWL", color: "var(--green)"  },
   bowl3: { short: "BOWL", color: "var(--green)"  },
-  ar1:   { short: "AR",   color: "var(--gold)"   },
-  ar2:   { short: "AR",   color: "var(--gold)"   },
+  ar1:   { short: "AR",   color: "var(--warn)"   },
+  ar2:   { short: "AR",   color: "var(--warn)"   },
   flex1: { short: "FLEX", color: "var(--text-dim)" },
   flex2: { short: "FLEX", color: "var(--text-dim)" },
 };
@@ -79,7 +79,7 @@ function SlotRow({ slotDef, assignedPlayer, onAssign, onClear, isCaptain, isVC, 
     <div style={{ borderBottom: "1px solid var(--border)" }}>
       <div style={{
         display: "flex", alignItems: "center", gap: 10, padding: "9px 14px",
-        background: isEmpty ? "rgba(248,113,113,0.04)" : isCaptain ? "rgba(245,166,35,0.08)" : isVC ? "rgba(96,165,250,0.06)" : "transparent",
+        background: isEmpty ? "rgba(248,113,113,0.04)" : isCaptain ? "color-mix(in srgb, var(--accent) 8%, transparent)" : isVC ? "rgba(96,165,250,0.06)" : "transparent",
       }}>
         {/* Slot type badge */}
         <div style={{
@@ -99,15 +99,15 @@ function SlotRow({ slotDef, assignedPlayer, onAssign, onClear, isCaptain, isVC, 
             <div style={{ display: "flex", gap: 3, flexShrink: 0 }}>
               <button onClick={() => onCaptain(assignedPlayer.id)} style={{
                 width: 20, height: 20, padding: 0, borderRadius: "50%", fontSize: 8, fontWeight: 900,
-                background: isCaptain ? "var(--gold)" : "var(--bg2)",
-                color: isCaptain ? "#000" : "var(--text-muted)",
-                border: `1px solid ${isCaptain ? "var(--gold)" : "var(--border)"}`,
+                background: isCaptain ? "var(--accent)" : "var(--bg2)",
+                color: isCaptain ? "var(--ink)" : "var(--text-muted)",
+                border: `1px solid ${isCaptain ? "var(--accent)" : "var(--border)"}`,
                 display: "flex", alignItems: "center", justifyContent: "center",
               }}>C</button>
               <button onClick={() => onVC(assignedPlayer.id)} style={{
                 width: 20, height: 20, padding: 0, borderRadius: "50%", fontSize: 8, fontWeight: 900,
                 background: isVC ? "var(--blue)" : "var(--bg2)",
-                color: isVC ? "#000" : "var(--text-muted)",
+                color: isVC ? "var(--ink)" : "var(--text-muted)",
                 border: `1px solid ${isVC ? "var(--blue)" : "var(--border)"}`,
                 display: "flex", alignItems: "center", justifyContent: "center",
               }}>V</button>
@@ -116,7 +116,7 @@ function SlotRow({ slotDef, assignedPlayer, onAssign, onClear, isCaptain, isVC, 
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{
                 fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-                color: isCaptain ? "var(--gold)" : isVC ? "var(--blue)" : "var(--text)",
+                color: isCaptain ? "var(--accent)" : isVC ? "var(--blue)" : "var(--text)",
               }}>
                 {assignedPlayer.name}
                 {isCaptain && <span className="pill" style={{ marginLeft: 5, fontSize: 8 }}>2×</span>}
@@ -143,7 +143,7 @@ function SlotRow({ slotDef, assignedPlayer, onAssign, onClear, isCaptain, isVC, 
             <div style={{ flex: 1, fontSize: 12, color: "var(--text-muted)", fontStyle: "italic" }}>
               Empty — select a player
             </div>
-            <button className="mini" onClick={() => setOpen(v => !v)} style={{ fontSize: 11, color: "var(--gold)" }} disabled={locked}>
+            <button className="mini" onClick={() => setOpen(v => !v)} style={{ fontSize: 11, color: "var(--accent)" }} disabled={locked}>
               {open ? "▲ Close" : "＋ Pick"}
             </button>
           </>
@@ -200,7 +200,7 @@ function SlotDropdown({ slotDef, current, eligibleBench, onAssign }) {
   return (
     <div ref={ref_} style={{ position: "relative" }}>
       <button className="mini" onClick={() => setOpen(v => !v)} type="button"
-        style={{ fontSize: 10, padding: "3px 8px", color: "var(--gold)", borderColor: "rgba(245,166,35,0.3)" }}>
+        style={{ fontSize: 10, padding: "3px 8px", color: "var(--accent)", borderColor: "color-mix(in srgb, var(--accent) 30%, transparent)" }}>
         {current ? "Swap" : "+ Pick"}
       </button>
       {open && (
@@ -275,7 +275,7 @@ export function LineupPage({ leagueCode }) {
   const deadlineColor  = !weekStartTime ? "var(--text-dim)"
     : isLocked             ? "var(--red)"
     : hoursLeft < 2        ? "var(--red)"
-    : hoursLeft < 24       ? "var(--gold)"
+    : hoursLeft < 24       ? "var(--warn)"
     : "var(--green)";
 
   const formatTimeLeft = () => {
@@ -735,7 +735,7 @@ export function LineupPage({ leagueCode }) {
       {isHost && allTeams.length > 0 && (
         <div className="panel" style={{ marginBottom: 8, padding: "10px 14px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--gold)", letterSpacing: "0.06em", flexShrink: 0 }}>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)", letterSpacing: "0.06em", flexShrink: 0 }}>
               HOST — Edit lineup for:
             </span>
             {allTeams.map(team => {
@@ -746,9 +746,9 @@ export function LineupPage({ leagueCode }) {
                   onClick={() => setEditingTeam(isOwn ? null : team.name)}
                   style={{
                     fontWeight: isActive ? 700 : 400,
-                    color: isActive ? "var(--gold)" : "var(--text-dim)",
-                    borderColor: isActive ? "var(--gold)" : "var(--border)",
-                    background: isActive ? "rgba(245,166,35,0.08)" : "transparent",
+                    color: isActive ? "var(--accent)" : "var(--text-dim)",
+                    borderColor: isActive ? "var(--accent)" : "var(--border)",
+                    background: isActive ? "color-mix(in srgb, var(--accent) 8%, transparent)" : "transparent",
                     fontSize: 11, padding: "3px 9px",
                   }}>
                   {team.name}{isOwn ? " (you)" : ""}
@@ -758,7 +758,7 @@ export function LineupPage({ leagueCode }) {
           </div>
           {isEditingOtherTeam && (
             <div style={{ marginTop: 6, fontSize: 11, color: "var(--text-muted)" }}>
-              Editing <strong style={{ color: "var(--gold)" }}>{editingTeam}</strong>'s lineup.
+              Editing <strong style={{ color: "var(--accent)" }}>{editingTeam}</strong>'s lineup.
               Lock is bypassed for host overrides.{" "}
               <button className="mini" onClick={() => setEditingTeam(null)}
                 style={{ fontSize: 10, padding: "2px 7px", color: "var(--text-dim)" }}>
@@ -773,7 +773,7 @@ export function LineupPage({ leagueCode }) {
       <div className="lineup-deadline-card" style={{
         borderColor: isLocked ? "rgba(248,113,113,0.35)"
           : hoursLeft !== null && hoursLeft < 2 ? "rgba(248,113,113,0.35)"
-          : hoursLeft !== null && hoursLeft < 24 ? "rgba(245,166,35,0.35)"
+          : hoursLeft !== null && hoursLeft < 24 ? "color-mix(in srgb, var(--accent) 35%, transparent)"
           : "var(--border)",
       }}>
         <div className="lineup-deadline-top">
@@ -830,7 +830,7 @@ export function LineupPage({ leagueCode }) {
               <div className="lineup-deadline-progress-fill" style={{
                 width: `${progressPct}%`,
                 background: progressPct > 85 ? "var(--red)"
-                  : progressPct > 60 ? "var(--gold)"
+                  : progressPct > 60 ? "var(--warn)"
                   : "var(--green)",
               }} />
             </div>
@@ -853,7 +853,7 @@ export function LineupPage({ leagueCode }) {
           </span>
           {Array.from({ length: 12 }, (_, i) => i + 1).map(w => (
             <button key={w} className="mini" onClick={() => setWeek(w)}
-              style={{ fontWeight: w === week ? 700 : 400, color: w === week ? "var(--gold)" : "var(--text-dim)", borderColor: w === week ? "var(--gold)" : "var(--border)", fontSize: 11, padding: "3px 8px" }}>
+              style={{ fontWeight: w === week ? 700 : 400, color: w === week ? "var(--accent)" : "var(--text-dim)", borderColor: w === week ? "var(--accent)" : "var(--border)", fontSize: 11, padding: "3px 8px" }}>
               Wk {w}
             </button>
           ))}
@@ -863,7 +863,7 @@ export function LineupPage({ leagueCode }) {
           <span style={{ fontSize: 12, color: "var(--text-dim)" }}>
             {filledCount}/11 filled
             {" · "}
-            {captainId ? <span style={{ color: "var(--gold)" }}>C ✓</span> : <span style={{ color: "var(--red)" }}>No C</span>}
+            {captainId ? <span style={{ color: "var(--accent)" }}>C ✓</span> : <span style={{ color: "var(--red)" }}>No C</span>}
             {" · "}
             {vcId ? <span style={{ color: "var(--blue)" }}>VC ✓</span> : <span style={{ color: "var(--red)" }}>No VC</span>}
           </span>
@@ -948,16 +948,16 @@ export function LineupPage({ leagueCode }) {
                       <div style={{ display: "flex", gap: 3, justifyContent: "center" }}>
                         <button onClick={() => handleCaptain(pid)} type="button"
                           style={{ width: 22, height: 22, padding: 0, fontSize: 9, fontWeight: 900, borderRadius: 11,
-                            background: isCapt ? "var(--gold)" : "var(--bg2)", color: isCapt ? "#000" : "var(--text-dim)",
-                            border: `1px solid ${isCapt ? "var(--gold)" : "var(--border)"}` }}>C</button>
+                            background: isCapt ? "var(--accent)" : "var(--bg2)", color: isCapt ? "var(--ink)" : "var(--text-dim)",
+                            border: `1px solid ${isCapt ? "var(--accent)" : "var(--border)"}` }}>C</button>
                         <button onClick={() => handleVC(pid)} type="button"
                           style={{ width: 22, height: 22, padding: 0, fontSize: 9, fontWeight: 900, borderRadius: 11,
-                            background: isVc ? "var(--blue)" : "var(--bg2)", color: isVc ? "#000" : "var(--text-dim)",
+                            background: isVc ? "var(--blue)" : "var(--bg2)", color: isVc ? "var(--ink)" : "var(--text-dim)",
                             border: `1px solid ${isVc ? "var(--blue)" : "var(--border)"}` }}>V</button>
                       </div>
                     )}
                     {(isCapt || isVc) && effectiveLocked && (
-                      <span style={{ fontSize: 11, fontWeight: 800, color: isCapt ? "var(--gold)" : "var(--blue)" }}>
+                      <span style={{ fontSize: 11, fontWeight: 800, color: isCapt ? "var(--accent)" : "var(--blue)" }}>
                         {isCapt ? "C" : "VC"}
                       </span>
                     )}
@@ -971,9 +971,9 @@ export function LineupPage({ leagueCode }) {
                   {/* Points */}
                   <td className="stat-cell">
                     {pts !== null ? (
-                      <span style={{ color: pts >= 60 ? "var(--gold)" : pts >= 30 ? "var(--green)" : pts < 0 ? "var(--red)" : "var(--text)" }}>
+                      <span style={{ color: pts >= 60 ? "var(--accent)" : pts >= 30 ? "var(--green)" : pts < 0 ? "var(--red)" : "var(--text)" }}>
                         {isCapt ? Math.round(pts * 2) : isVc ? Math.round(pts * 1.5) : pts}
-                        {(isCapt || isVc) && <span style={{ fontSize: 8, marginLeft: 2, color: isCapt ? "var(--gold)" : "var(--blue)" }}>{isCapt ? "×2" : "×1.5"}</span>}
+                        {(isCapt || isVc) && <span style={{ fontSize: 8, marginLeft: 2, color: isCapt ? "var(--accent)" : "var(--blue)" }}>{isCapt ? "×2" : "×1.5"}</span>}
                       </span>
                     ) : <span style={{ color: "var(--text-muted)" }}>—</span>}
                   </td>
@@ -1053,7 +1053,7 @@ export function LineupPage({ leagueCode }) {
         <span><span style={{ color: "var(--purple)", fontWeight: 700 }}>WK</span> — WK slot</span>
         <span><span style={{ color: "var(--blue)", fontWeight: 700 }}>BAT</span> — BAT or WK</span>
         <span><span style={{ color: "var(--green)", fontWeight: 700 }}>BOWL</span> — BOWL only</span>
-        <span><span style={{ color: "var(--gold)", fontWeight: 700 }}>AR</span> — ALR only</span>
+        <span><span style={{ color: "var(--warn)", fontWeight: 700 }}>AR</span> — ALR only</span>
         <span><strong>FLEX</strong> — Any role</span>
         <span style={{ marginLeft: "auto" }}>C = 2× · VC = 1.5×</span>
       </div>

@@ -29,7 +29,7 @@ function MatchupBox({ home, away, homePoints, awayPoints, label, isLive }) {
     <div style={{
       background: "var(--bg3)", border: "1px solid var(--border2)",
       borderRadius: "var(--radius)", overflow: "hidden", minWidth: 220,
-      boxShadow: isLive ? "0 0 0 1px var(--gold), 0 4px 20px var(--gold-glow)" : "none",
+      boxShadow: isLive ? "0 0 0 1px var(--accent), 0 4px 20px var(--accent-glow)" : "none",
     }}>
       {label && (
         <div style={{
@@ -43,10 +43,10 @@ function MatchupBox({ home, away, homePoints, awayPoints, label, isLive }) {
           display: "flex", justifyContent: "space-between", alignItems: "center",
           padding: "10px 14px",
           borderBottom: i === 0 ? "1px solid var(--border)" : "none",
-          background: side.win ? "rgba(245,166,35,0.07)" : "transparent",
+          background: side.win ? "color-mix(in srgb, var(--accent) 7%, transparent)" : "transparent",
         }}>
           <div style={{ fontWeight: side.win ? 700 : 500, fontSize: 14,
-            color: side.win ? "var(--gold)" : side.team ? "var(--text)" : "var(--text-muted)",
+            color: side.win ? "var(--accent)" : side.team ? "var(--text)" : "var(--text-muted)",
             fontStyle: side.team ? "normal" : "italic",
           }}>
             {side.team || "TBD"}
@@ -54,7 +54,7 @@ function MatchupBox({ home, away, homePoints, awayPoints, label, isLive }) {
           <div style={{
             fontFamily: "'Playfair Display', Georgia, serif",
             fontSize: 20, fontWeight: 700,
-            color: side.win ? "var(--gold)" : hasScore ? "var(--text-dim)" : "var(--text-muted)",
+            color: side.win ? "var(--accent)" : hasScore ? "var(--text-dim)" : "var(--text-muted)",
           }}>
             {side.pts !== null && side.pts !== undefined ? side.pts : "—"}
           </div>
@@ -129,13 +129,13 @@ export function PlayoffPage({ league }) {
       {/* Champion banner */}
       {champion && (
         <div style={{
-          background: "linear-gradient(135deg, rgba(245,166,35,0.15) 0%, rgba(245,166,35,0.05) 100%)",
-          border: "1px solid rgba(245,166,35,0.4)",
+          background: "linear-gradient(135deg, color-mix(in srgb, var(--accent) 15%, transparent) 0%, color-mix(in srgb, var(--accent) 5%, transparent) 100%)",
+          border: "1px solid color-mix(in srgb, var(--accent) 40%, transparent)",
           borderRadius: "var(--radius-lg)", padding: "20px 24px", marginBottom: 16,
           textAlign: "center",
         }}>
           <div style={{ fontSize: 36 }}>🏆</div>
-          <div style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: 24, fontWeight: 900, color: "var(--gold)", marginTop: 8 }}>
+          <div style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: 24, fontWeight: 900, color: "var(--accent)", marginTop: 8 }}>
             {champion}
           </div>
           <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 4 }}>IPL Fantasy Champion</div>
@@ -188,7 +188,7 @@ export function PlayoffPage({ league }) {
                 isLive={inFinal}
               />
               {complete && champion && (
-                <div style={{ textAlign: "center", marginTop: 12, fontSize: 12, color: "var(--gold)", fontWeight: 700 }}>
+                <div style={{ textAlign: "center", marginTop: 12, fontSize: 12, color: "var(--accent)", fontWeight: 700 }}>
                   🏆 Champion
                 </div>
               )}

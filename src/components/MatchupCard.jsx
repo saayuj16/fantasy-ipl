@@ -14,7 +14,7 @@ export function MatchupCard({ matchup }) {
     <div className="matchup-card">
       {/* Home */}
       <div style={{ textAlign: "left" }}>
-        <div className="matchup-team" style={{ color: homeWin ? "var(--gold)" : "var(--text)" }}>
+        <div className="matchup-team" style={{ color: homeWin ? "var(--accent)" : "var(--text)" }}>
           {home}
         </div>
         {hasScore && (
@@ -31,14 +31,14 @@ export function MatchupCard({ matchup }) {
             <div style={{ display: "flex", gap: 10, alignItems: "baseline", justifyContent: "center" }}>
               <span
                 className="matchup-score"
-                style={{ color: homeWin ? "var(--gold)" : "var(--text-dim)" }}
+                style={{ color: homeWin ? "var(--accent)" : "var(--text-dim)" }}
               >
                 {ptsHome}
               </span>
               <span style={{ color: "var(--text-muted)", fontSize: 12 }}>—</span>
               <span
                 className="matchup-score"
-                style={{ color: awayWin ? "var(--gold)" : "var(--text-dim)" }}
+                style={{ color: awayWin ? "var(--accent)" : "var(--text-dim)" }}
               >
                 {ptsAway}
               </span>
@@ -54,7 +54,7 @@ export function MatchupCard({ matchup }) {
 
       {/* Away */}
       <div style={{ textAlign: "right" }}>
-        <div className="matchup-team" style={{ color: awayWin ? "var(--gold)" : "var(--text)" }}>
+        <div className="matchup-team" style={{ color: awayWin ? "var(--accent)" : "var(--text)" }}>
           {away}
         </div>
         {hasScore && (
