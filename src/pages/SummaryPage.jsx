@@ -152,7 +152,7 @@ export function SummaryPage({ league, room }) {
           <div style={{ fontSize: 48, marginBottom: 8 }}>🏆</div>
           <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase",
             color: "var(--accent)", marginBottom: 4 }}>Champion</div>
-          <div style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: 32, fontWeight: 900, color: "var(--accent)" }}>
+          <div style={{ fontFamily: "'DM Sans', system-ui, sans-serif", fontSize: 32, fontWeight: 900, color: "var(--accent)" }}>
             {champion}
           </div>
         </div>

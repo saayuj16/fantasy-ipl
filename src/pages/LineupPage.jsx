@@ -7,6 +7,7 @@ import { auth, db } from "../firebase";
 import { ref, onValue, get, update } from "firebase/database";
 import { IPL_TEAMS } from "../players";
 import { FANTASY_WEEKS } from "../services/iplSchedule";
+import { SLOT_DEFINITIONS } from "../services/lineupSlots";
 
 function useNow(intervalMs = 30000) {
   const [now, setNow] = useState(Date.now());
@@ -17,20 +18,6 @@ function useNow(intervalMs = 30000) {
   return now;
 }
 
-// Slot definitions: slotId, label, eligibleRoles
-const SLOT_DEFINITIONS = [
-  { id: "wk1",   label: "WK",     eligible: ["WK"]                           },
-  { id: "bat1",  label: "BAT 1",  eligible: ["BAT", "WK"]                    },
-  { id: "bat2",  label: "BAT 2",  eligible: ["BAT", "WK"]                    },
-  { id: "bat3",  label: "BAT 3",  eligible: ["BAT", "WK"]                    },
-  { id: "bowl1", label: "BOWL 1", eligible: ["BOWL"]                          },
-  { id: "bowl2", label: "BOWL 2", eligible: ["BOWL"]                          },
-  { id: "bowl3", label: "BOWL 3", eligible: ["BOWL"]                          },
-  { id: "ar1",   label: "AR 1",   eligible: ["ALR", "ALLROUND"]               },
-  { id: "ar2",   label: "AR 2",   eligible: ["ALR", "ALLROUND"]               },
-  { id: "flex1", label: "FLEX 1", eligible: ["BAT","BOWL","ALR","ALLROUND","WK"] },
-  { id: "flex2", label: "FLEX 2", eligible: ["BAT","BOWL","ALR","ALLROUND","WK"] },
-];
 
 // Normalise role — handles legacy "ALLROUND" stored in Firebase before rename
 function normaliseRole(role) {
@@ -85,7 +72,7 @@ function SlotRow({ slotDef, assignedPlayer, onAssign, onClear, isCaptain, isVC, 
         <div style={{
           width: 42, fontSize: 9, fontWeight: 800, textAlign: "center",
           padding: "2px 0", borderRadius: 4, flexShrink: 0,
-          background: isEmpty ? "rgba(248,113,113,0.15)" : "rgba(255,255,255,0.05)",
+          background: isEmpty ? "rgba(248,113,113,0.15)" : "color-mix(in srgb, var(--text) 8%, transparent)",
           color: isEmpty ? "var(--red)" : slotMeta.color,
           letterSpacing: "0.06em",
         }}>
@@ -124,7 +111,7 @@ function SlotRow({ slotDef, assignedPlayer, onAssign, onClear, isCaptain, isVC, 
               </div>
               <div style={{ display: "flex", gap: 5, marginTop: 2 }}>
                 <span className={`role-chip role-${assignedPlayer.role}`}>{assignedPlayer.role}</span>
-                <span className="team-chip" style={{ color: IPL_TEAMS[assignedPlayer.team]?.color || "var(--text-dim)" }}>
+                <span className="team-chip" style={{ "--team": IPL_TEAMS[assignedPlayer.team]?.color || "var(--text-dim)" }}>
                   {assignedPlayer.team}
                 </span>
               </div>
@@ -171,12 +158,12 @@ function SlotRow({ slotDef, assignedPlayer, onAssign, onClear, isCaptain, isVC, 
                   borderBottom: "1px solid var(--border)",
                   transition: "background 0.1s",
                 }}
-                onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,0.04)"}
+                onMouseEnter={e => e.currentTarget.style.background = "color-mix(in srgb, var(--text) 6%, transparent)"}
                 onMouseLeave={e => e.currentTarget.style.background = "transparent"}
               >
                 <span className={`role-chip role-${normaliseRole(p.role)}`}>{normaliseRole(p.role)}</span>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>{p.name}</span>
-                <span className="team-chip" style={{ marginLeft: "auto", color: IPL_TEAMS[p.team]?.color }}>
+                <span className="team-chip" style={{ marginLeft: "auto", "--team": IPL_TEAMS[p.team]?.color }}>
                   {p.team}
                 </span>
               </div>
@@ -216,11 +203,11 @@ function SlotDropdown({ slotDef, current, eligibleBench, onAssign }) {
             <div key={p.id} onClick={() => { onAssign(slotDef.id, p.id); setOpen(false); }}
               style={{ padding: "8px 12px", cursor: "pointer", display: "flex", alignItems: "center", gap: 8,
                 borderBottom: "1px solid var(--border)", fontSize: 12 }}
-              onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,0.04)"}
+              onMouseEnter={e => e.currentTarget.style.background = "color-mix(in srgb, var(--text) 6%, transparent)"}
               onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
               <span className={`role-chip role-${normaliseRole(p.role)}`} style={{ fontSize: 8 }}>{p.role}</span>
               <span style={{ flex: 1, fontWeight: 600 }}>{p.name}</span>
-              <span style={{ fontSize: 10, color: IPL_TEAMS[p.team]?.color }}>{p.team}</span>
+              <span style={{ fontSize: 10, color: "var(--text-dim)" }}>{p.team}</span>
             </div>
           ))}
         </div>
@@ -924,14 +911,14 @@ export function LineupPage({ leagueCode }) {
                   <td>
                     {player ? (
                       <div className="player-cell">
-                        <div className="player-avatar-sm" style={{ background: `${IPL_TEAMS[player.team]?.color}18`, color: IPL_TEAMS[player.team]?.color, fontSize: 9, fontWeight: 900 }}>
+                        <div className="player-avatar-sm" style={{ background: `${IPL_TEAMS[player.team]?.color}18`, color: "var(--text-dim)", fontSize: 9, fontWeight: 900 }}>
                           {player.name.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase()}
                         </div>
                         <div className="player-name-cell">
                           <div className="name">{player.name}</div>
                           <div className="meta">
                             <span className={`role-chip role-${normaliseRole(player.role)}`} style={{ fontSize: 8 }}>{normaliseRole(player.role)}</span>
-                            <span style={{ fontSize: 10, color: IPL_TEAMS[player.team]?.color }}>{player.team}</span>
+                            <span style={{ fontSize: 10, color: "var(--text-dim)" }}>{player.team}</span>
                           </div>
                         </div>
                       </div>
@@ -1024,14 +1011,14 @@ export function LineupPage({ leagueCode }) {
                   <td><span className="slot-badge">BENCH</span></td>
                   <td>
                     <div className="player-cell">
-                      <div className="player-avatar-sm" style={{ background: `${IPL_TEAMS[p.team]?.color}18`, color: IPL_TEAMS[p.team]?.color, fontSize: 9, fontWeight: 900 }}>
+                      <div className="player-avatar-sm" style={{ background: `${IPL_TEAMS[p.team]?.color}18`, color: "var(--text-dim)", fontSize: 9, fontWeight: 900 }}>
                         {p.name.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase()}
                       </div>
                       <div className="player-name-cell">
                         <div className="name">{p.name}</div>
                         <div className="meta">
                           <span className={`role-chip role-${normaliseRole(p.role)}`} style={{ fontSize: 8 }}>{p.role}</span>
-                          <span style={{ fontSize: 10, color: IPL_TEAMS[p.team]?.color }}>{p.team}</span>
+                          <span style={{ fontSize: 10, color: "var(--text-dim)" }}>{p.team}</span>
                           {p.acquiredWeek === week && <span style={{ fontSize: 9, color: "var(--text-muted)", marginLeft: 4 }}>waiver — ineligible wk{week}</span>}
                         </div>
                       </div>

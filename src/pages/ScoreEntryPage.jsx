@@ -1011,7 +1011,7 @@ export function ScoreEntryPage({ leagueCode }) {
       <div className="panel" style={{ marginBottom: 12 }}>
         <div className="panel-head">
           <div>
-            <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'Playfair Display', Georgia, serif" }}>
+            <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'DM Sans', system-ui, sans-serif" }}>
               Score Entry
               {apiStatus === "live" && <span style={{ marginLeft: 10, fontSize: 11, color: "var(--green)", fontFamily: "sans-serif", fontWeight: 700 }}>● LIVE</span>}
               {apiStatus === "pulling" && <span style={{ marginLeft: 10, fontSize: 11, color: "var(--accent)", fontFamily: "sans-serif" }}>● Connecting…</span>}
@@ -1394,7 +1394,7 @@ export function ScoreEntryPage({ leagueCode }) {
 
               <div style={{
                 textAlign: "right", fontWeight: 700, fontSize: 15,
-                fontFamily: "'Playfair Display', Georgia, serif",
+                fontFamily: "'DM Sans', system-ui, sans-serif",
                 color: pts === null ? "var(--text-muted)"
                      : pts >= 60   ? "var(--accent)"
                      : pts >= 30   ? "var(--green)"

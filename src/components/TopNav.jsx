@@ -140,7 +140,7 @@ export function TopNav({ tab, setTab, disabled, leagueCode, isDraftOver }) {
                   fontWeight: tab === key ? 700 : 500,
                   cursor: "pointer", textAlign: "left", borderRadius: 0,
                 }}
-                onMouseEnter={e => { if (tab !== key) e.currentTarget.style.background = "rgba(255,255,255,0.04)"; }}
+                onMouseEnter={e => { if (tab !== key) e.currentTarget.style.background = "color-mix(in srgb, var(--text) 6%, transparent)"; }}
                 onMouseLeave={e => { e.currentTarget.style.background = tab === key ? "color-mix(in srgb, var(--accent) 10%, transparent)" : "transparent"; }}
               >
                 {label}

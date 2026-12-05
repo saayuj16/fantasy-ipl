@@ -19,7 +19,7 @@ function PlayerCard({ player, action, onAction, actionLabel, actionStyle = {} })
       padding: "9px 14px", borderBottom: "1px solid var(--border)",
       transition: "background 0.1s",
     }}
-      onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,0.02)"}
+      onMouseEnter={e => e.currentTarget.style.background = "color-mix(in srgb, var(--text) 3%, transparent)"}
       onMouseLeave={e => e.currentTarget.style.background = "transparent"}
     >
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -28,7 +28,7 @@ function PlayerCard({ player, action, onAction, actionLabel, actionStyle = {} })
         </div>
         <div style={{ display: "flex", gap: 5, marginTop: 3 }}>
           <span className={`role-chip role-${player.role}`}>{player.role}</span>
-          <span className="team-chip" style={{ color: teamColor }}>{player.team}</span>
+          <span className="team-chip" style={{ "--team": teamColor }}>{player.team}</span>
         </div>
       </div>
       {onAction && (
@@ -226,7 +226,7 @@ export function WaiverPage({ leagueCode }) {
       <div className="panel" style={{ marginBottom: 12 }}>
         <div className="panel-head">
           <div>
-            <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'Playfair Display', Georgia, serif" }}>
+            <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'DM Sans', system-ui, sans-serif" }}>
               Waiver Wire
             </div>
             <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 2 }}>
@@ -389,7 +389,7 @@ export function WaiverPage({ leagueCode }) {
             background: "var(--bg3)", border: "1px solid var(--border2)",
             borderRadius: "var(--radius-lg)", padding: 24, width: "100%", maxWidth: 440,
           }} onClick={e => e.stopPropagation()}>
-            <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 16, fontFamily: "'Playfair Display', Georgia, serif" }}>
+            <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 16, fontFamily: "'DM Sans', system-ui, sans-serif" }}>
               Claim Player
             </div>
 
@@ -400,7 +400,7 @@ export function WaiverPage({ leagueCode }) {
               <div style={{ fontWeight: 700, fontSize: 14 }}>{addPlayer.name}</div>
               <div style={{ display: "flex", gap: 5, marginTop: 4 }}>
                 <span className={`role-chip role-${addPlayer.role}`}>{addPlayer.role}</span>
-                <span className="team-chip" style={{ color: IPL_TEAMS[addPlayer.team]?.color }}>{addPlayer.team}</span>
+                <span className="team-chip" style={{ "--team": IPL_TEAMS[addPlayer.team]?.color }}>{addPlayer.team}</span>
               </div>
             </div>
 
@@ -430,7 +430,7 @@ export function WaiverPage({ leagueCode }) {
                       background: dropPlayer?.id === p.id ? "rgba(248,113,113,0.08)" : "transparent",
                       borderBottom: "1px solid var(--border)",
                     }}
-                    onMouseEnter={e => { if (dropPlayer?.id !== p.id) e.currentTarget.style.background = "rgba(255,255,255,0.03)"; }}
+                    onMouseEnter={e => { if (dropPlayer?.id !== p.id) e.currentTarget.style.background = "color-mix(in srgb, var(--text) 4%, transparent)"; }}
                     onMouseLeave={e => { e.currentTarget.style.background = dropPlayer?.id === p.id ? "rgba(248,113,113,0.08)" : "transparent"; }}
                   >
                     <span className={`role-chip role-${p.role}`}>{p.role}</span>

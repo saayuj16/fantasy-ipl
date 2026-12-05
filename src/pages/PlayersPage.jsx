@@ -17,10 +17,10 @@ function TrendSparkline({ values = [], height = 32, width = 80 }) {
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(" ");
   const lastVal = values[values.length - 1];
-  const color = lastVal >= 50 ? "#f5a623" : lastVal >= 25 ? "#4ade80" : "#8892a4";
+  const color = lastVal >= 50 ? "var(--accent)" : lastVal >= 25 ? "var(--green)" : "var(--text-muted)";
   return (
     <svg width={width} height={height} style={{ display: "block" }}>
-      <polyline points={pts} fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round" />
+      <polyline points={pts} fill="none" style={{ stroke: color }} strokeWidth="1.5" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -28,7 +28,7 @@ function TrendSparkline({ values = [], height = 32, width = 80 }) {
 function StatBadge({ label, value, color }) {
   return (
     <div style={{ textAlign: "center", minWidth: 44 }}>
-      <div style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: 16, fontWeight: 700, color: color || "var(--text)" }}>
+      <div style={{ fontFamily: "'DM Sans', system-ui, sans-serif", fontSize: 16, fontWeight: 700, color: color || "var(--text)" }}>
         {value ?? "—"}
       </div>
       <div style={{ fontSize: 9, color: "var(--text-muted)", letterSpacing: "0.06em", textTransform: "uppercase", marginTop: 1 }}>
@@ -105,7 +105,7 @@ function PlayerModal({ player, stats, onClose }) {
         }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
             <div>
-              <div style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: 22, fontWeight: 900 }}>
+              <div style={{ fontFamily: "'DM Sans', system-ui, sans-serif", fontSize: 22, fontWeight: 900 }}>
                 {player.name}
               </div>
               <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
@@ -180,7 +180,7 @@ function PlayerModal({ player, stats, onClose }) {
           <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase",
             color: "var(--text-muted)", marginBottom: 8 }}>Ownership</div>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: 28, fontWeight: 700,
+            <div style={{ fontFamily: "'DM Sans', system-ui, sans-serif", fontSize: 28, fontWeight: 700,
               color: ownerPct > 50 ? "var(--accent)" : "var(--text)" }}>
               {ownerPct}%
             </div>
@@ -369,7 +369,7 @@ export function PlayersPage({ league, room }) {
                   cursor: "pointer", alignItems: "center",
                   transition: "background 0.1s",
                 }}
-                onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,0.025)"}
+                onMouseEnter={e => e.currentTarget.style.background = "color-mix(in srgb, var(--text) 4%, transparent)"}
                 onMouseLeave={e => e.currentTarget.style.background = "transparent"}
               >
                 {/* Player info */}
@@ -379,7 +379,7 @@ export function PlayersPage({ league, room }) {
                   </div>
                   <div style={{ display: "flex", gap: 5, marginTop: 3, alignItems: "center" }}>
                     <span className={`role-chip role-${player.role}`}>{player.role}</span>
-                    <span className="team-chip" style={{ color: teamColor }}>{player.team}</span>
+                    <span className="team-chip" style={{ "--team": teamColor }}>{player.team}</span>
                     {fantasyTeam
                       ? <span style={{ fontSize: 10, color: "var(--text-dim)" }}>→ {fantasyTeam}</span>
                       : <span style={{ fontSize: 10, color: "var(--text-muted)", fontStyle: "italic" }}>Free agent</span>
@@ -388,7 +388,7 @@ export function PlayersPage({ league, room }) {
                 </div>
 
                 {/* Total pts */}
-                <div style={{ textAlign: "right", fontFamily: "'Playfair Display', Georgia, serif",
+                <div style={{ textAlign: "right", fontFamily: "'DM Sans', system-ui, sans-serif",
                   fontSize: 18, fontWeight: 700,
                   color: totalPts >= 200 ? "var(--accent)" : totalPts >= 100 ? "var(--green)" : "var(--text)" }}>
                   {totalPts || "—"}

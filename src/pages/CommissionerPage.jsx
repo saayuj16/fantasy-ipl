@@ -167,7 +167,7 @@ export function CommissionerPage({ leagueCode }) {
   return (
     <div>
       <div style={{ marginBottom: 16 }}>
-        <div style={{ fontWeight: 800, fontSize: 22, fontFamily: "'Playfair Display', Georgia, serif" }}>
+        <div style={{ fontWeight: 800, fontSize: 22, fontFamily: "'DM Sans', system-ui, sans-serif" }}>
           ⚙️ Commissioner
         </div>
         <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 4 }}>

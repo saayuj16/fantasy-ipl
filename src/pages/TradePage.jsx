@@ -19,7 +19,7 @@ function PlayerPill({ player, selected, onClick, side }) {
     }}>
       <span className={`role-chip role-${player.role}`}>{player.role}</span>
       <span style={{ fontSize: 13, fontWeight: selected ? 700 : 500, flex: 1 }}>{player.name}</span>
-      <span className="team-chip" style={{ color: teamColor }}>{player.team}</span>
+      <span className="team-chip" style={{ "--team": teamColor }}>{player.team}</span>
       {selected && <span style={{ color: selColor, fontSize: 12 }}>✓</span>}
     </div>
   );
@@ -243,7 +243,7 @@ export function TradePage({ leagueCode }) {
       <div className="panel" style={{ marginBottom: 12 }}>
         <div className="panel-head">
           <div>
-            <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'Playfair Display', Georgia, serif" }}>
+            <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'DM Sans', system-ui, sans-serif" }}>
               Trades
             </div>
             <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 2 }}>

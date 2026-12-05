@@ -85,7 +85,7 @@ export function SeasonPage({ leagueCode }) {
       <div className="panel" style={{ marginBottom: 12 }}>
         <div className="panel-head">
           <div>
-            <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'Playfair Display', Georgia, serif" }}>
+            <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'DM Sans', system-ui, sans-serif" }}>
               Season
             </div>
             <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 2 }}>
@@ -180,7 +180,7 @@ export function SeasonPage({ leagueCode }) {
                   <span style={{ fontWeight: 600 }}>{teamName(team)}</span>
                 </div>
                 <div style={{
-                  fontFamily: "'Playfair Display', Georgia, serif",
+                  fontFamily: "'DM Sans', system-ui, sans-serif",
                   fontSize: 20,
                   fontWeight: 700,
                   color: i === 0 ? "var(--accent)" : "var(--text)",

@@ -87,7 +87,7 @@ export function StandingsPage({ leagueCode }) {
     <div className="panel">
       <div className="panel-head">
         <div>
-          <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'Playfair Display', Georgia, serif" }}>
+          <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'DM Sans', system-ui, sans-serif" }}>
             Standings
           </div>
           <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 2 }}>
@@ -143,7 +143,7 @@ export function StandingsPage({ leagueCode }) {
                                 </div>
                               )}
                               <div>
-                                <div style={{ fontWeight: 700, color: d.color, fontSize: 13 }}>
+                                <div style={{ fontWeight: 700, color: "var(--text)", fontSize: 13 }}>
                                   {d.name}
                                   {inPlayoffs && <span className="pill green" style={{ marginLeft: 6, fontSize: 8 }}>PO</span>}
                                 </div>

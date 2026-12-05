@@ -84,7 +84,7 @@ export function TeamHeaderCard({ leagueCode, onTabChange }) {
 
       {/* Team info */}
       <div className="team-header-info">
-        <div className="team-header-name" style={{ color }}>
+        <div className="team-header-name">
           {displayName}
         </div>
         <div className="team-header-meta">
@@ -113,7 +113,7 @@ export function TeamHeaderCard({ leagueCode, onTabChange }) {
       {/* Record card */}
       {record && (
         <div className="team-header-record">
-          <div style={{ fontSize: 24, fontWeight: 900, color }}>
+          <div style={{ fontSize: 24, fontWeight: 900, color: "var(--text)" }}>
             {record.w}–{record.l}
           </div>
           <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 2 }}>RECORD</div>

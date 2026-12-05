@@ -3,8 +3,8 @@
 import React from "react";
 
 export function TeamLogo({ imgUrl, emoji, name, color, size = 40, style = {} }) {
-  const bg = color ? `${color}22` : "var(--bg2)";
-  const border = color ? `1.5px solid ${color}55` : "1.5px solid var(--border)";
+  const bg = color ? `color-mix(in srgb, ${color} 14%, transparent)` : "var(--bg2)";
+  const border = color ? `1.5px solid color-mix(in srgb, ${color} 35%, transparent)` : "1.5px solid var(--border)";
   const fontSize = size * 0.48;
 
   const base = {

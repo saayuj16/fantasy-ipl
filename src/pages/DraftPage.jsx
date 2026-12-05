@@ -780,7 +780,7 @@ export function DraftPage({ leagueCode }) {
   if (!joined) {
     return (
       <div className="panel" style={{ maxWidth: 480, margin: "20px auto", padding: 24 }}>
-        <div style={{ fontWeight: 800, fontSize: 20, fontFamily: "'Playfair Display', Georgia, serif", marginBottom: 4 }}>
+        <div style={{ fontWeight: 800, fontSize: 20, fontFamily: "'DM Sans', system-ui, sans-serif", marginBottom: 4 }}>
           Join Draft Room
         </div>
         <div style={{ color: "var(--text-dim)", fontSize: 13, marginBottom: 20 }}>

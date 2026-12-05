@@ -201,7 +201,7 @@ export function DraftRecapPage({ leagueCode, room, league }) {
       <div className="panel" style={{ marginBottom: 12, padding: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
           <div>
-            <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'Playfair Display', Georgia, serif" }}>
+            <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'DM Sans', system-ui, sans-serif" }}>
               Draft Recap
             </div>
             <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 2 }}>
@@ -260,7 +260,7 @@ export function DraftRecapPage({ leagueCode, room, league }) {
                             }}>{pl.name}</div>
                             <div style={{ display: "flex", gap: 4, justifyContent: "center", marginTop: 3 }}>
                               <span className={`role-chip role-${pl.role}`}>{pl.role}</span>
-                              <span className="team-chip" style={{ color: teamColor }}>{pl.team}</span>
+                              <span className="team-chip" style={{ "--team": teamColor }}>{pl.team}</span>
                             </div>
                             {pk.auto && <span style={{ fontSize: 9, color: "var(--text-muted)" }}>AUTO</span>}
                           </div>
@@ -359,7 +359,7 @@ export function DraftRecapPage({ leagueCode, room, league }) {
                                 <div style={{ fontWeight: 600, fontSize: 13 }}>{p.name}</div>
                                 <div style={{ display: "flex", gap: 5, marginTop: 2 }}>
                                   <span className={`role-chip role-${p.role}`}>{p.role}</span>
-                                  <span className="team-chip" style={{ color: teamColor }}>{p.team}</span>
+                                  <span className="team-chip" style={{ "--team": teamColor }}>{p.team}</span>
                                 </div>
                               </div>
                               {pickInfo?.auto && (

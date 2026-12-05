@@ -147,7 +147,7 @@ export function TeamSettingsPage({ leagueCode }) {
       {/* ── Editor ── */}
       <div className="panel">
         <div className="panel-head">
-          <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'Playfair Display', Georgia, serif" }}>My Team</div>
+          <div style={{ fontWeight: 800, fontSize: 18, fontFamily: "'DM Sans', system-ui, sans-serif" }}>My Team</div>
           <div style={{ fontSize: 13, color: "var(--text-dim)" }}>{mySlot}</div>
         </div>
         <div style={{ padding: 20 }}>
@@ -160,7 +160,7 @@ export function TeamSettingsPage({ leagueCode }) {
           }}>
             <TeamLogo imgUrl={displayImg} emoji={teamEmoji} name={teamName} color={teamColor} size={56} />
             <div>
-              <div style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: 20, fontWeight: 900, color: teamColor }}>
+              <div style={{ fontFamily: "'DM Sans', system-ui, sans-serif", fontSize: 20, fontWeight: 900, color: teamColor }}>
                 {teamName || mySlot}
               </div>
               <div style={{ marginTop: 3 }}>

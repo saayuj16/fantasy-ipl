@@ -52,7 +52,7 @@ function MatchupBox({ home, away, homePoints, awayPoints, label, isLive }) {
             {side.team || "TBD"}
           </div>
           <div style={{
-            fontFamily: "'Playfair Display', Georgia, serif",
+            fontFamily: "'DM Sans', system-ui, sans-serif",
             fontSize: 20, fontWeight: 700,
             color: side.win ? "var(--accent)" : hasScore ? "var(--text-dim)" : "var(--text-muted)",
           }}>
@@ -135,7 +135,7 @@ export function PlayoffPage({ league }) {
           textAlign: "center",
         }}>
           <div style={{ fontSize: 36 }}>🏆</div>
-          <div style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: 24, fontWeight: 900, color: "var(--accent)", marginTop: 8 }}>
+          <div style={{ fontFamily: "'DM Sans', system-ui, sans-serif", fontSize: 24, fontWeight: 900, color: "var(--accent)", marginTop: 8 }}>
             {champion}
           </div>
           <div style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 4 }}>IPL Fantasy Champion</div>

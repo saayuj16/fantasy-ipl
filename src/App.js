@@ -286,7 +286,7 @@ function Dashboard({ user, onOpenLeague }) {
           carpediemed
         </div>
         <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <span style={{ fontSize: 12, color: "var(--text-dim)" }}>{effectiveDisplayName}</span>
+          <span className="site-header-user">{effectiveDisplayName}</span>
           <button className="mini" onClick={logout} type="button">Sign out</button>
         </div>
       </div>
@@ -295,7 +295,7 @@ function Dashboard({ user, onOpenLeague }) {
         {/* Page title */}
         <div className="dashboard-heading">
           <div>
-            <h2 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: 22, fontWeight: 900, marginBottom: 2 }}>
+            <h2 style={{ fontFamily: "'DM Sans', system-ui, sans-serif", fontSize: 22, fontWeight: 900, marginBottom: 2 }}>
               My Leagues
             </h2>
             <p style={{ fontSize: 13, color: "var(--text-dim)" }}>IPL 2026 · Mar 28 – May 24</p>
@@ -528,11 +528,7 @@ export default function App() {
           carpediemed
         </div>
         <div className="site-header-right">
-          <span style={{
-            fontSize: 10, fontFamily: "monospace", letterSpacing: "0.08em",
-            color: "var(--accent)", background: "color-mix(in srgb, var(--accent) 10%, transparent)",
-            padding: "2px 7px", borderRadius: 4,
-          }}>{normalizedCode}</span>
+          <span className="site-header-code">{normalizedCode}</span>
           {isDraftOver && <span className="pill green" style={{ fontSize: 9 }}>Season Live</span>}
           <button
             className="mini"
@@ -542,7 +538,7 @@ export default function App() {
           >
             {copied ? "✓ Copied!" : "📋 Invite"}
           </button>
-          <span style={{ fontSize: 12, color: "var(--text-dim)" }}>{effectiveDisplayName}</span>
+          <span className="site-header-user">{effectiveDisplayName}</span>
           <button className="mini" onClick={closeLeague} type="button">← Leagues</button>
         </div>
       </div>
