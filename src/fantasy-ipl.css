@@ -29,6 +29,22 @@
   --shadow:     0 4px 24px rgba(0,0,0,0.4);
   --shadow-lg:  0 8px 40px rgba(0,0,0,0.6);
   --transition: 0.15s ease;
+
+  /* Spacing scale: the only allowed margin/padding/gap values */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
+  /* Type scale: the only allowed font sizes */
+  --fs-xs:   10px;  /* .label, badges */
+  --fs-sm:   12px;  /* secondary text, table meta */
+  --fs-base: 13px;  /* body, table cells */
+  --fs-md:   16px;  /* h3, card titles */
+  --fs-lg:   20px;  /* h2 */
+  --fs-xl:   28px;  /* h1, hero numbers */
 }
 
 /* ── Reset & Base ───────────────────────────────────────────── */
